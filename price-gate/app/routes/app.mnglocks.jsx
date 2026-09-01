@@ -1,0 +1,315 @@
+import { useState, useEffect } from "react";
+import { useNavigate, useLoaderData, useFetcher } from "react-router";
+import { authenticate } from "../shopify.server";
+import db from "../db.server";
+import Button from "../components/Button/Button";
+import InfoBanner from "../components/InfoBanner/InfoBanner";
+import TabNav from "../components/TabNav/TabNav";
+import LockTable from "../components/LockTable/LockTable";
+import DeactivateLockModal from "../components/DeactivateLockModal/DeactivateLockModal";
+import DeleteLockModal from "../components/DeleteLockModal/DeleteLockModal";
+import styles from "./app.mnglocks.module.css";
+
+// Loader to fetch existing locks for the current shop
+export const loader = async ({ request }) => {
+  const { session } = await authenticate.admin(request);
+  const shopId = session.shop;
+
+  const dbLocks = await db.lock.findMany({
+    where: { shopId },
+    include: {
+      lockedProducts: true,
+    },
+    orderBy: {
+      createdAt: "desc",
+    },
+  });
+
+  return {
+    locks: dbLocks.map((lock) => ({
+      id: lock.id,
+      name: lock.name,
+      description: lock.description,
+      protectionType: lock.protectionType,
+      scope: lock.scope,
+      scopeData: lock.scope === "selected" ? { selectedCount: lock.lockedProducts.length } : null,
+      accessType: lock.accessType,
+      accessData: lock.accessData,
+      status: lock.status,
+      updatedAt: lock.updatedAt.toISOString().split("T")[0],
+    })),
+  };
+};
+
+// Action to handle deactivation and deletion of locks
+export const action = async ({ request }) => {
+  const { session } = await authenticate.admin(request);
+  const shopId = session.shop;
+
+  const formData = await request.formData();
+  const actionType = formData.get("actionType");
+  const lockId = formData.get("lockId");
+
+  // Verify the lock belongs to the shop
+  const lock = await db.lock.findFirst({
+    where: { id: lockId, shopId },
+  });
+
+  if (!lock) {
+    return { error: "Lock not found" };
+  }
+
+  if (actionType === "deactivate") {
+    await db.lock.update({
+      where: { id: lockId },
+      data: { status: "inactive" },
+    });
+  } else if (actionType === "delete") {
+    await db.lock.delete({
+      where: { id: lockId },
+    });
+  }
+
+  return { success: true };
+};
+
+const SearchIcon = () => (
+  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className={styles.searchIcon}>
+    <circle cx="11" cy="11" r="8" />
+    <line x1="21" y1="21" x2="16.65" y2="16.65" />
+  </svg>
+);
+
+const FilterIcon = () => (
+  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className={styles.filterIcon}>
+    <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
+  </svg>
+);
+
+export default function ManageLocksPage() {
+  const navigate = useNavigate();
+  const { locks: initialLocks } = useLoaderData();
+  const [locks, setLocks] = useState(initialLocks || []);
+  const fetcher = useFetcher();
+
+  // Sync state with loaded locks when loader data changes
+  useEffect(() => {
+    setLocks(initialLocks || []);
+  }, [initialLocks]);
+  const [activeTab, setActiveTab] = useState("all");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [openMenuId, setOpenMenuId] = useState(null);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [deactivateModal, setDeactivateModal] = useState({
+    isOpen: false,
+    lockId: null,
+    lockName: "",
+    lockDescription: "",
+  });
+  const [deleteModal, setDeleteModal] = useState({
+    isOpen: false,
+    lockId: null,
+  });
+
+  // Actions handler
+  const handleAction = (actionType, id) => {
+    if (actionType === "edit") {
+      navigate(`/app/lock/${id}`);
+    } else if (actionType === "deactivate") {
+      const lockToDeactivate = locks.find((l) => l.id === id);
+      if (lockToDeactivate) {
+        setDeactivateModal({
+          isOpen: true,
+          lockId: id,
+          lockName: lockToDeactivate.name,
+          lockDescription: lockToDeactivate.description || "",
+        });
+      }
+    } else if (actionType === "delete") {
+      setDeleteModal({
+        isOpen: true,
+        lockId: id,
+      });
+    }
+  };
+
+  // Tab count calculation
+  const totalCount = locks.length;
+  const activeCount = locks.filter((l) => l.status === "active").length;
+  const draftCount = locks.filter((l) => l.status === "draft").length;
+  const inactiveCount = locks.filter((l) => l.status === "inactive").length;
+
+  const tabs = [
+    { id: "all", label: "All locks" },
+    { id: "active", label: "Active", count: activeCount },
+    { id: "draft", label: "Draft", count: draftCount },
+    { id: "inactive", label: "Inactive", count: inactiveCount },
+  ];
+
+  // Filtering
+  const filteredLocks = locks.filter((lock) => {
+    if (activeTab !== "all" && lock.status !== activeTab) {
+      return false;
+    }
+    if (searchQuery) {
+      return lock.name.toLowerCase().includes(searchQuery.toLowerCase());
+    }
+    return true;
+  });
+
+  // Pagination
+  const PAGE_SIZE = 10;
+  const totalFiltered = filteredLocks.length;
+  const totalPages = Math.ceil(totalFiltered / PAGE_SIZE) || 1;
+  const startIndex = (currentPage - 1) * PAGE_SIZE;
+  const endIndex = Math.min(startIndex + PAGE_SIZE, totalFiltered);
+  const paginatedLocks = filteredLocks.slice(startIndex, endIndex);
+
+  return (
+    <div className={styles.pageContainer}>
+      {/* Header section */}
+      <header className={styles.header}>
+        <div className={styles.headerLeft}>
+          <h1 className={styles.pageTitle}>Locks</h1>
+          <p className={styles.pageSubtitle}>
+            Manage all your price and product locks in one place.
+          </p>
+        </div>
+        <div className={styles.headerRight}>
+          <Button variant="primary" onClick={() => navigate("/app/lock")}>
+            + Create lock
+          </Button>
+        </div>
+      </header>
+
+      {/* Main content card */}
+      <main className={styles.main}>
+        <div className={styles.card}>
+          {/* Tabs + Search & Filter Row */}
+          <div className={styles.controlRow}>
+            <TabNav
+              tabs={tabs}
+              activeTab={activeTab}
+              onTabChange={(tabId) => {
+                setActiveTab(tabId);
+                setCurrentPage(1);
+              }}
+            />
+
+            <div className={styles.searchRow}>
+              <div className={styles.searchInputWrapper}>
+                <SearchIcon />
+                <input
+                  type="text"
+                  placeholder="Search locks..."
+                  value={searchQuery}
+                  onChange={(e) => {
+                    setSearchQuery(e.target.value);
+                    setCurrentPage(1);
+                  }}
+                  className={styles.searchInput}
+                />
+              </div>
+              <Button variant="secondary" icon={<FilterIcon />}>
+                Filter
+              </Button>
+            </div>
+          </div>
+
+          {/* Table */}
+          <LockTable
+            locks={paginatedLocks}
+            openMenuId={openMenuId}
+            onToggleMenu={setOpenMenuId}
+            onAction={handleAction}
+          />
+
+          {/* Pagination Footer */}
+          <div className={styles.paginationRow}>
+            <span className={styles.paginationText}>
+              Showing {totalFiltered === 0 ? 0 : startIndex + 1} to {endIndex} of {totalFiltered} locks
+            </span>
+            <div className={styles.paginationControls}>
+              <button
+                type="button"
+                className={`${styles.pageButton} ${currentPage === 1 ? styles.disabled : ""}`}
+                disabled={currentPage === 1}
+                onClick={() => setCurrentPage((p) => Math.max(p - 1, 1))}
+              >
+                &lt;
+              </button>
+              {Array.from({ length: totalPages }, (_, i) => i + 1).map((pageNum) => (
+                <button
+                  key={pageNum}
+                  type="button"
+                  className={`${styles.pageNumberButton} ${
+                    currentPage === pageNum ? styles.activePage : ""
+                  }`}
+                  onClick={() => setCurrentPage(pageNum)}
+                >
+                  {pageNum}
+                </button>
+              ))}
+              <button
+                type="button"
+                className={`${styles.pageButton} ${currentPage === totalPages ? styles.disabled : ""}`}
+                disabled={currentPage === totalPages}
+                onClick={() => setCurrentPage((p) => Math.min(p + 1, totalPages))}
+              >
+                &gt;
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Info Banner at bottom */}
+        <div className={styles.bannerContainer}>
+          <InfoBanner
+            title="About locks"
+            message="Locks control who can see your store's prices or products based on rules you set."
+            linkText="Learn more about locks"
+            linkHref="#learn-more"
+          />
+        </div>
+      </main>
+
+      <DeactivateLockModal
+        isOpen={deactivateModal.isOpen}
+        lockName={deactivateModal.lockName}
+        lockDescription={deactivateModal.lockDescription}
+        onCancel={() =>
+          setDeactivateModal({
+            isOpen: false,
+            lockId: null,
+            lockName: "",
+            lockDescription: "",
+          })
+        }
+        onConfirmDeactivate={() => {
+          fetcher.submit(
+            { actionType: "deactivate", lockId: deactivateModal.lockId },
+            { method: "post" }
+          );
+          setDeactivateModal({
+            isOpen: false,
+            lockId: null,
+            lockName: "",
+            lockDescription: "",
+          });
+        }}
+      />
+
+      <DeleteLockModal
+        isOpen={deleteModal.isOpen}
+        onCancel={() => setDeleteModal({ isOpen: false, lockId: null })}
+        onConfirmDelete={() => {
+          fetcher.submit(
+            { actionType: "delete", lockId: deleteModal.lockId },
+            { method: "post" }
+          );
+          setDeleteModal({ isOpen: false, lockId: null });
+        }}
+      />
+    </div>
+  );
+}

@@ -1,0 +1,70 @@
+.row {
+  border-bottom: 1px solid #f1f2f4;
+  background-color: #ffffff;
+  transition: background-color 0.15s ease;
+}
+
+.row:hover {
+  background-color: #f9fafb;
+}
+
+.cell {
+  padding: 16px;
+  vertical-align: middle;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  color: #252b36;
+  font-size: 14px;
+  text-align: left;
+}
+
+.nameCell {
+  composes: cell;
+  font-weight: 600;
+}
+
+.lockName {
+  color: #252b36;
+  text-decoration: none;
+  cursor: pointer;
+  transition: color 0.15s ease;
+}
+
+.lockName:hover {
+  text-decoration: underline;
+  color: #2f5dff;
+}
+
+.dateText {
+  color: #252b36;
+}
+
+.actionCell {
+  padding: 16px;
+  vertical-align: middle;
+  text-align: right;
+}
+
+.actionMenuContainer {
+  display: inline-block;
+  position: relative;
+}
+
+.threeDotsButton {
+  background: none;
+  border: none;
+  padding: 6px;
+  border-radius: 6px;
+  cursor: pointer;
+  color: #6d7175;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 0.15s ease, color 0.15s ease;
+  outline: none;
+}
+
+.threeDotsButton:hover,
+.threeDotsButton.active {
+  background-color: #f1f2f4;
+  color: #252b36;
+}

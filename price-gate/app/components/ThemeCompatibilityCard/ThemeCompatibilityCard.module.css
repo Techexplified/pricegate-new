@@ -1,0 +1,67 @@
+.card {
+  background-color: #f0f4ff; /* Light blue background */
+  border-radius: 8px;
+  padding: 16px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+
+.leftContainer {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.badge {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background-color: #2F5DFF; /* Blue circle */
+  color: #ffffff; /* White checkmark */
+  flex-shrink: 0;
+}
+
+.checkIcon {
+  width: 14px;
+  height: 14px;
+}
+
+.textContainer {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.title {
+  font-size: 14px;
+  font-weight: 600;
+  color: #1a202c;
+  line-height: 1.25;
+}
+
+.versionInfo {
+  font-size: 13px;
+  color: #5c5f62;
+}
+
+.checkButton {
+  font-size: 13px;
+  padding: 8px 14px;
+  background-color: #ffffff;
+}
+
+@media (max-width: 640px) {
+  .card {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .checkButton {
+    width: 100%;
+  }
+}

@@ -1,0 +1,49 @@
+.tableContainer {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.headerRow {
+  background-color: #ffffff;
+  border-bottom: 1px solid #e1e6eb;
+}
+
+.headerCell {
+  padding: 16px;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 13px;
+  font-weight: 550;
+  color: #6d7175;
+  text-transform: none;
+  letter-spacing: normal;
+  user-select: none;
+}
+
+.nameHeader {
+  width: 25%;
+}
+
+.actionHeader {
+  width: 50px;
+}
+
+.sortIcon {
+  margin-left: 2px;
+  color: #6d7175;
+  display: inline-block;
+  vertical-align: middle;
+}
+
+.emptyCell {
+  padding: 32px 16px;
+  text-align: center;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  color: #6d7175;
+  font-size: 14px;
+}

@@ -1,0 +1,62 @@
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: 12px;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+}
+
+.dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.label {
+  text-transform: capitalize;
+}
+
+/* Active status styles */
+.active {
+  background-color: #e3fcef;
+  color: #0a5c36;
+}
+
+.active .dot {
+  background-color: #0a5c36;
+}
+
+/* Draft status styles (Blue) */
+.draft {
+  background-color: #f0f4ff;
+  color: #2f5dff;
+}
+
+.draft .dot {
+  background-color: #2f5dff;
+}
+
+/* Inactive status styles (Muted / Grey) */
+.inactive {
+  background-color: #f1f2f4;
+  color: #5c5f62;
+}
+
+.inactive .dot {
+  background-color: #5c5f62;
+}
+
+/* Archived status styles */
+.archived {
+  background-color: #fff0eb;
+  color: #c05621;
+}
+
+.archived .dot {
+  background-color: #c05621;
+}

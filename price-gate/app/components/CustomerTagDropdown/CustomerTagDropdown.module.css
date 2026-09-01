@@ -1,0 +1,93 @@
+.dropdownContainer {
+  position: relative;
+  width: 100%;
+}
+
+.inputWrapper {
+  display: flex;
+  align-items: center;
+  border: 1px solid #e1e3e5;
+  border-radius: 8px;
+  background-color: #ffffff;
+  padding: 0 12px;
+  height: 40px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.inputWrapper:hover {
+  border-color: #c9cccf;
+}
+
+.focused {
+  border-color: #2F5DFF;
+  box-shadow: 0 0 0 1px #2F5DFF;
+}
+
+.inputField {
+  flex-grow: 1;
+  border: none;
+  background: transparent;
+  outline: none;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 14px;
+  color: #252b36;
+  height: 100%;
+  padding: 0;
+  width: 100%;
+}
+
+.arrowButton {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  background: transparent;
+  color: #6d7175;
+  cursor: pointer;
+  padding: 0;
+  margin-left: 8px;
+}
+
+.optionsList {
+  position: absolute;
+  top: 46px;
+  left: 0;
+  width: 100%;
+  background-color: #ffffff;
+  border: 1px solid #e1e3e5;
+  border-radius: 8px;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.08);
+  list-style: none;
+  padding: 6px 0;
+  margin: 0;
+  z-index: 100;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.optionItem {
+  padding: 8px 16px;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 14px;
+  color: #252b36;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.optionItem:hover {
+  background-color: #f4f6f8;
+}
+
+.activeOption {
+  background-color: #f0f4ff;
+  color: #2F5DFF;
+  font-weight: 500;
+}
+
+.fieldHelpText {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 13px;
+  color: #6d7175;
+  margin: 6px 0 0 0;
+}

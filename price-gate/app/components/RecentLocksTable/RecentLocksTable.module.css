@@ -1,0 +1,29 @@
+.tableContainer {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.headerRow {
+  background-color: #f6f6f7;
+  border-bottom: 1px solid #e1e6eb;
+}
+
+.headerCell {
+  padding: 16px;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 13px;
+  font-weight: 550;
+  color: #6d7175;
+  text-transform: none;
+  user-select: none;
+}
+
+.actionHeaderCell {
+  width: 50px;
+}

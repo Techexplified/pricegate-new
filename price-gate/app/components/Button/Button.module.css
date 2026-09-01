@@ -1,0 +1,79 @@
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-size: 14px;
+  font-weight: 500;
+  padding: 10px 16px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  outline: none;
+  border: 1px solid transparent;
+  user-select: none;
+  line-height: 1.25;
+}
+
+.button:active {
+  transform: scale(0.98);
+}
+
+.primary {
+  background-color: #2F5DFF;
+  color: #ffffff;
+  border-color: #2F5DFF;
+  box-shadow: 0 1px 2px rgba(47, 93, 255, 0.05);
+}
+
+.primary:hover {
+  background-color: #1a4ce6;
+  border-color: #1a4ce6;
+  box-shadow: 0 4px 12px rgba(47, 93, 255, 0.15);
+}
+
+.secondary {
+  background-color: #ffffff;
+  color: #252b36;
+  border-color: #d1d5db;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+}
+
+.secondary:hover {
+  background-color: #f9fafb;
+  border-color: #c5c9d0;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.03);
+}
+
+.icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+}
+
+.icon svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.dangerOutline {
+  background-color: #fff5f5;
+  color: #ef4444;
+  border: 1px solid #ffc9c9;
+  box-shadow: 0 1px 2px rgba(239, 68, 68, 0.02);
+}
+
+.dangerOutline:hover {
+  background-color: #ffe3e3;
+  border-color: #ffa8a8;
+  color: #dc2626;
+}
+
+.dangerOutline:active {
+  background-color: #ffd8d8;
+}
+

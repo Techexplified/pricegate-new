@@ -1,0 +1,69 @@
+.banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  background-color: #f0f4ff;
+  border: 1px solid #dbeafe;
+  border-radius: 8px;
+  padding: 14px 16px;
+  width: 100%;
+}
+
+.iconContainer {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #2F5DFF;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.icon {
+  width: 20px;
+  height: 20px;
+}
+
+.textContainer {
+  flex-grow: 1;
+}
+
+.text {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 13px;
+  line-height: 1.45;
+  color: #1e3a8a;
+  font-weight: 450;
+  margin: 0;
+}
+
+.title {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 14px;
+  font-weight: 600;
+  color: #1e3a8a;
+  margin: 0 0 4px 0;
+}
+
+.linkWrapper {
+  margin-top: 6px;
+}
+
+.link {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 13px;
+  color: #2F5DFF;
+  text-decoration: underline;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+}
+
+.link:hover {
+  color: #1a4ce6;
+}
+
+.externalIcon {
+  display: inline-block;
+  margin-left: 4px;
+}

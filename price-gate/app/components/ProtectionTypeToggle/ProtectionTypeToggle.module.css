@@ -1,0 +1,82 @@
+.container {
+  display: flex;
+  gap: 16px;
+  width: 100%;
+}
+
+.toggleButton {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 1;
+  padding: 12px 18px;
+  background-color: #ffffff;
+  border: 1px solid #e1e3e5;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  outline: none;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  text-align: left;
+}
+
+.toggleButton:hover {
+  background-color: #f9fafb;
+  border-color: #c9cccf;
+}
+
+.selected {
+  background-color: #f0f4ff;
+  border-color: #2F5DFF;
+}
+
+.selected:hover {
+  background-color: #f0f4ff;
+  border-color: #2F5DFF;
+}
+
+.radio {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1.5px solid #babfc3;
+  background-color: #ffffff;
+  flex-shrink: 0;
+}
+
+.radioSelected {
+  border-color: #2F5DFF;
+}
+
+.radioInner {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background-color: #2F5DFF;
+}
+
+.icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #6d7175;
+  width: 18px;
+  height: 18px;
+}
+
+.selected .icon {
+  color: #2F5DFF;
+}
+
+.label {
+  font-size: 14px;
+  font-weight: 500;
+  color: #252b36;
+}
+
+.selected .label {
+  color: #2F5DFF;
+}

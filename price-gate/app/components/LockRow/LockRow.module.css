@@ -1,0 +1,129 @@
+.row {
+  border-bottom: 1px solid #f1f2f4;
+  background-color: #ffffff;
+  transition: background-color 0.15s ease;
+}
+
+.row:hover {
+  background-color: #f9fafb;
+}
+
+.cell {
+  padding: 16px;
+  vertical-align: middle;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  color: #252b36;
+  font-size: 14px;
+}
+
+.nameContainer {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.lockName {
+  font-weight: 600;
+  color: #2f5dff;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.lockName:hover {
+  text-decoration: underline;
+}
+
+.lockDescription {
+  font-size: 13px;
+  color: #6d7175;
+  font-weight: 400;
+}
+
+/* Badges for Protects column */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 550;
+}
+
+.priceBadge {
+  background-color: #f5f0ff;
+  color: #6f2aff;
+}
+
+.productBadge {
+  background-color: #e6f7f4;
+  color: #00848a;
+}
+
+.tagIcon {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+/* Applies to & Access columns flex list */
+.flexItem {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.columnIcon {
+  width: 18px;
+  height: 18px;
+  color: #6d7175;
+  margin-top: 2px;
+  flex-shrink: 0;
+}
+
+.mainText {
+  font-weight: 600;
+  font-size: 14px;
+  color: #252b36;
+}
+
+.subText {
+  font-size: 13px;
+  color: #6d7175;
+  margin-top: 2px;
+}
+
+.updatedDate {
+  font-size: 14px;
+  color: #252b36;
+}
+
+.actionCell {
+  position: relative;
+  text-align: right;
+}
+
+.actionMenuContainer {
+  display: inline-block;
+  position: relative;
+}
+
+.threeDotsButton {
+  background: none;
+  border: none;
+  padding: 6px;
+  border-radius: 6px;
+  cursor: pointer;
+  color: #6d7175;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 0.15s ease, color 0.15s ease;
+  outline: none;
+}
+
+.threeDotsButton:hover,
+.threeDotsButton.active {
+  background-color: #f1f2f4;
+  color: #252b36;
+}

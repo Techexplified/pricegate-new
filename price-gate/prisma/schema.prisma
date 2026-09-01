@@ -1,0 +1,141 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+// Note that some adapters may set a maximum length for the String type by default, please ensure your strings are long
+// enough when changing adapters.
+// See https://www.prisma.io/docs/orm/reference/prisma-schema-reference#string for more information
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+  directUrl= env("DIRECT_URL")
+}
+
+model Session {
+  id            String    @id
+  shop          String
+  state         String
+  isOnline      Boolean   @default(false)
+  scope         String?
+  expires       DateTime?
+  accessToken   String
+  userId        BigInt?
+  firstName     String?
+  lastName      String?
+  email         String?
+  accountOwner  Boolean   @default(false)
+  locale        String?
+  collaborator  Boolean?  @default(false)
+  emailVerified Boolean?  @default(false)
+  refreshToken        String?
+  refreshTokenExpires DateTime?
+}
+
+// Shop - already exists from Shopify auth
+model Shop {
+  id              String    @id @unique
+  domain          String    @unique
+  
+  // Relations
+  locks           Lock[]
+  settings        AppSettings?
+  
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+}
+
+// Global app settings per shop
+model AppSettings {
+  id              String    @id @default(cuid())
+  shopId          String    @unique
+  shop            Shop      @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  
+  appEnabled      Boolean   @default(true)
+  defaultMessage  String    @default("Login to view price")
+  loggingEnabled  Boolean   @default(false)
+  
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+}
+
+// Lock - the main entity
+model Lock {
+  id                      String    @id @default(cuid())
+  shopId                  String
+  shop                    Shop      @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  
+  name                    String
+  description             String?
+  
+  // What to protect
+  protectionType          String    // "price" | "product"
+  
+  // Scope - all or selected products
+  scope                   String    // "all" | "selected"
+  
+  // Access control
+  accessType              String    // "logged_in" | "customer_tag"
+  accessData              Json?     // { tag: "wholesale" } if accessType = "customer_tag"
+  
+  // Unauthorized experience
+  unauthorizedExperience  String    // e.g., "Hide content completely"
+  unauthorizedMessage     String    // e.g., "Login to view price"
+  
+  // Call-to-action
+  callToActionType        String?   // "login_page" | custom
+  callToActionUrl         String?
+  
+  // Additional settings
+  allowPreviewForOwner    Boolean   @default(true)
+  evaluationPriority      String    @default("Medium") // "Low" | "Medium" | "High"
+  
+  // Status
+  status                  String    @default("draft") // "active" | "draft" | "inactive"
+  
+  // Metadata
+  createdBy               String?   // Shopify staff member name
+  
+  // Relations
+  lockedProducts          LockProduct[]
+  activity                LockActivity[]
+  
+  createdAt               DateTime  @default(now())
+  updatedAt               DateTime  @updatedAt
+  
+  @@index([shopId])
+  @@index([status])
+}
+
+// Junction table - products protected by selected locks
+model LockProduct {
+  id                      String    @id @default(cuid())
+  lockId                  String
+  lock                    Lock      @relation(fields: [lockId], references: [id], onDelete: Cascade)
+  
+  productId               String    // Shopify gid://shopify/Product/...
+  
+  createdAt               DateTime  @default(now())
+  
+  @@unique([lockId, productId])
+  @@index([lockId])
+}
+
+// Lock activity - for analytics (future)
+model LockActivity {
+  id                      String    @id @default(cuid())
+  lockId                  String
+  lock                    Lock      @relation(fields: [lockId], references: [id], onDelete: Cascade)
+  
+  date                    DateTime  @default(now())
+  
+  blockedAttempts         Int       @default(0)
+  affectedVisitors        Int       @default(0)
+  
+  createdAt               DateTime  @default(now())
+  
+  @@index([lockId])
+  @@index([date])
+}
