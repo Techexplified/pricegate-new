@@ -1,0 +1,37 @@
+query CartValidationsGenerateRunInput($tags: [String!] = []) {
+  cart {
+    buyerIdentity {
+      isAuthenticated
+      customer {
+        id
+        hasTags(tags: $tags) {
+          tag
+          hasTag
+        }
+      }
+    }
+    lines {
+      id
+      quantity
+      merchandise {
+        __typename
+        ... on ProductVariant {
+          id
+          product {
+            id
+          }
+        }
+      }
+    }
+  }
+  shop {
+    metafield(namespace: "$app:price-gate", key: "locks_config") {
+      value
+    }
+  }
+  validation {
+    metafield(namespace: "$app:price-gate", key: "locks_config") {
+      value
+    }
+  }
+}

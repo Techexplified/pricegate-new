@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useNavigate, useLoaderData, useNavigation, useSearchParams, useSubmit, redirect } from "react-router";
 import { authenticate } from "../shopify.server";
 import db from "../db.server";
+import { syncLocksValidationConfig } from "../services/validationSync.server";
 import Button from "../components/Button/Button";
 import BackButton from "../components/BackButton/BackButton";
 import FormSection from "../components/FormSection/FormSection";
@@ -16,7 +17,7 @@ import styles from "./app.lock.module.css";
 
 // Action handler to persist lock data to database
 export const action = async ({ request }) => {
-  const { session } = await authenticate.admin(request);
+  const { session, admin } = await authenticate.admin(request);
   const shopId = session.shop;
 
   const data = await request.json();
@@ -52,6 +53,9 @@ export const action = async ({ request }) => {
       },
     },
   });
+
+  // Synchronize active locks with Shopify Cart Validation Function configuration
+  await syncLocksValidationConfig(admin, shopId);
 
   return redirect("/app/mnglocks");
 };
@@ -279,7 +283,7 @@ export default function CreateLockPage() {
                 className={styles.splitMainButton}
                 onClick={handleSaveAndActivate}
               >
-                Save & activate
+                Save and activate
               </button>
               <button
                 type="button"

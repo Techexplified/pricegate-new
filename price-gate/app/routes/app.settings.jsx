@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { useLoaderData, useSubmit, useActionData } from "react-router";
 import { authenticate } from "../shopify.server";
 import db from "../db.server";
+import { syncLocksValidationConfig } from "../services/validationSync.server";
 import Button from "../components/Button/Button";
 import ToggleSwitch from "../components/ToggleSwitch/ToggleSwitch";
 import SettingsSection from "../components/SettingsSection/SettingsSection";
@@ -62,7 +63,7 @@ export const loader = async ({ request }) => {
 
 // Action: Update AppSettings or delete all data
 export const action = async ({ request }) => {
-  const { session } = await authenticate.admin(request);
+  const { session, admin } = await authenticate.admin(request);
   const shopId = session.shop;
 
   const data = await request.json();
@@ -74,6 +75,7 @@ export const action = async ({ request }) => {
     await db.appSettings.deleteMany({
       where: { shopId },
     });
+    await syncLocksValidationConfig(admin, shopId);
     return { success: true, deleted: true };
   }
 
@@ -91,6 +93,9 @@ export const action = async ({ request }) => {
       loggingEnabled: Boolean(data.loggingEnabled),
     },
   });
+
+  // Synchronize active locks & global enabled state with Shopify Validation Function
+  await syncLocksValidationConfig(admin, shopId);
 
   return { success: true, settings: updated };
 };

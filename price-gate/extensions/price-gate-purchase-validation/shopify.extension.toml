@@ -1,0 +1,21 @@
+api_version = "2026-07"
+
+[[extensions]]
+name = "t:name"
+handle = "price-gate-purchase-validation"
+type = "function"
+uid = "d117a6c6-a10e-aa4c-e159-3c654068a64f3174b4a4"
+description = "t:description"
+
+  [[extensions.targeting]]
+  target = "cart.validations.generate.run"
+  input_query = "src/cart_validations_generate_run.graphql"
+  export = "cart-validations-generate-run"
+
+  [extensions.input.variables]
+  namespace = "$app:price-gate"
+  key = "locks_config"
+
+  [extensions.build]
+  command = ""
+  path = "dist/function.wasm"

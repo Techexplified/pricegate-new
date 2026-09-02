@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { useLoaderData, useNavigate, useSubmit, useSearchParams, redirect } from "react-router";
 import { authenticate } from "../shopify.server";
 import db from "../db.server";
+import { syncLocksValidationConfig } from "../services/validationSync.server";
 import styles from "./app.lock.$id.module.css";
 import StatusBadge from "../components/StatusBadge/StatusBadge";
 import ToggleSwitch from "../components/ToggleSwitch/ToggleSwitch";
@@ -105,7 +106,7 @@ export async function loader({ request, params }) {
 }
 
 export async function action({ request, params }) {
-  const { session } = await authenticate.admin(request);
+  const { session, admin } = await authenticate.admin(request);
   const { id } = params;
 
   // Verify the lock belongs to the shop
@@ -126,6 +127,7 @@ export async function action({ request, params }) {
       where: { id },
       data: { status: newStatus },
     });
+    await syncLocksValidationConfig(admin, session.shop);
     return { success: true, lock: updated };
   }
 
@@ -134,6 +136,7 @@ export async function action({ request, params }) {
       where: { id },
       data: { status: "inactive" },
     });
+    await syncLocksValidationConfig(admin, session.shop);
     return { success: true, lock: updated };
   }
 
@@ -142,6 +145,7 @@ export async function action({ request, params }) {
       where: { id },
       data: { status: "active" },
     });
+    await syncLocksValidationConfig(admin, session.shop);
     return { success: true, lock: updated };
   }
 
@@ -149,6 +153,7 @@ export async function action({ request, params }) {
     await db.lock.delete({
       where: { id },
     });
+    await syncLocksValidationConfig(admin, session.shop);
     return redirect("/app/mnglocks");
   }
 
@@ -203,6 +208,7 @@ export async function action({ request, params }) {
       });
     }
 
+    await syncLocksValidationConfig(admin, session.shop);
     return { success: true, lock: updated };
   }
 

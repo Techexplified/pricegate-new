@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { useNavigate, useLoaderData, useFetcher } from "react-router";
 import { authenticate } from "../shopify.server";
 import db from "../db.server";
+import { syncLocksValidationConfig } from "../services/validationSync.server";
 import Button from "../components/Button/Button";
 import InfoBanner from "../components/InfoBanner/InfoBanner";
 import TabNav from "../components/TabNav/TabNav";
@@ -61,7 +62,7 @@ export const loader = async ({ request }) => {
 
 // Action to handle deactivation and deletion of locks
 export const action = async ({ request }) => {
-  const { session } = await authenticate.admin(request);
+  const { session, admin } = await authenticate.admin(request);
   const shopId = session.shop;
 
   const formData = await request.formData();
@@ -87,6 +88,9 @@ export const action = async ({ request }) => {
       where: { id: lockId },
     });
   }
+
+  // Synchronize active locks with Shopify Cart Validation Function
+  await syncLocksValidationConfig(admin, shopId);
 
   return { success: true };
 };

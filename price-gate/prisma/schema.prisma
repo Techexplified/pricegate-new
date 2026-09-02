@@ -52,6 +52,9 @@ model AppSettings {
   id              String    @id @default(cuid())
   shopId          String    @unique
   shop            Shop      @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  // Shopify Validation object that runs the purchase-protection Function.
+  validationId    String?   @unique
   
   appEnabled      Boolean   @default(true)
   defaultMessage  String    @default("Login to view price")
