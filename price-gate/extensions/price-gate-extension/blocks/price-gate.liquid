@@ -5,6 +5,7 @@ Price Gate - Hides prices/products based on lock rules
 <div
   class="price-gate-wrapper"
   data-price-gate-block
+  data-shop-domain="{{ shop.permanent_domain | default: shop.myshopify_domain }}"
   {% if product %}data-price-gate-product-id="{{ product.id }}"{% endif %}
 >
   <!-- Block content wrapper -->

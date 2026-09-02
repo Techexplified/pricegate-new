@@ -15,8 +15,25 @@ export const loader = async ({ request }) => {
   const { session } = await authenticate.admin(request);
   const shopId = session.shop;
 
+  const settings = await db.appSettings.findFirst({
+    where: {
+      OR: [
+        { shopId },
+        { shop: { domain: shopId } },
+        { shop: { id: shopId } },
+      ],
+    },
+  });
+  const appEnabled = settings ? settings.appEnabled : true;
+
   const dbLocks = await db.lock.findMany({
-    where: { shopId },
+    where: {
+      OR: [
+        { shopId },
+        { shop: { domain: shopId } },
+        { shop: { id: shopId } },
+      ],
+    },
     include: {
       lockedProducts: true,
     },
@@ -26,6 +43,7 @@ export const loader = async ({ request }) => {
   });
 
   return {
+    appEnabled,
     locks: dbLocks.map((lock) => ({
       id: lock.id,
       name: lock.name,
@@ -88,7 +106,7 @@ const FilterIcon = () => (
 
 export default function ManageLocksPage() {
   const navigate = useNavigate();
-  const { locks: initialLocks } = useLoaderData();
+  const { locks: initialLocks, appEnabled } = useLoaderData();
   const [locks, setLocks] = useState(initialLocks || []);
   const fetcher = useFetcher();
 
@@ -184,6 +202,18 @@ export default function ManageLocksPage() {
 
       {/* Main content card */}
       <main className={styles.main}>
+        {!appEnabled && (
+          <div style={{ marginBottom: "16px" }}>
+            <InfoBanner
+              title="Price Gate is currently disabled in Settings"
+              message="All storefront locks are paused and will not take effect on your store until Price Gate is enabled."
+              linkText="Open Settings"
+              linkHref="/app/settings"
+              linkExternal={false}
+            />
+          </div>
+        )}
+
         <div className={styles.card}>
           {/* Tabs + Search & Filter Row */}
           <div className={styles.controlRow}>

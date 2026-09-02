@@ -1,4 +1,7 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { useLoaderData, useSubmit, useActionData } from "react-router";
+import { authenticate } from "../shopify.server";
+import db from "../db.server";
 import Button from "../components/Button/Button";
 import ToggleSwitch from "../components/ToggleSwitch/ToggleSwitch";
 import SettingsSection from "../components/SettingsSection/SettingsSection";
@@ -19,12 +22,97 @@ const TrashIcon = () => (
   </svg>
 );
 
+// Loader: Fetch AppSettings for current shop
+export const loader = async ({ request }) => {
+  const { session } = await authenticate.admin(request);
+  const shopId = session.shop;
+
+  // Ensure Shop exists in database
+  await db.shop.upsert({
+    where: { id: shopId },
+    update: {},
+    create: {
+      id: shopId,
+      domain: shopId,
+    },
+  });
+
+  // Fetch or create AppSettings
+  let settings = await db.appSettings.findUnique({
+    where: { shopId },
+  });
+
+  if (!settings) {
+    settings = await db.appSettings.create({
+      data: {
+        shopId,
+        appEnabled: true,
+        defaultMessage: "Login to view price",
+        loggingEnabled: false,
+      },
+    });
+  }
+
+  return {
+    appEnabled: settings.appEnabled,
+    defaultMessage: settings.defaultMessage,
+    loggingEnabled: settings.loggingEnabled,
+  };
+};
+
+// Action: Update AppSettings or delete all data
+export const action = async ({ request }) => {
+  const { session } = await authenticate.admin(request);
+  const shopId = session.shop;
+
+  const data = await request.json();
+
+  if (data.actionType === "deleteAllData") {
+    await db.lock.deleteMany({
+      where: { shopId },
+    });
+    await db.appSettings.deleteMany({
+      where: { shopId },
+    });
+    return { success: true, deleted: true };
+  }
+
+  const updated = await db.appSettings.upsert({
+    where: { shopId },
+    update: {
+      appEnabled: data.appEnabled !== undefined ? Boolean(data.appEnabled) : true,
+      defaultMessage: data.defaultMessage || "Login to view price",
+      loggingEnabled: Boolean(data.loggingEnabled),
+    },
+    create: {
+      shopId,
+      appEnabled: data.appEnabled !== undefined ? Boolean(data.appEnabled) : true,
+      defaultMessage: data.defaultMessage || "Login to view price",
+      loggingEnabled: Boolean(data.loggingEnabled),
+    },
+  });
+
+  return { success: true, settings: updated };
+};
+
 export default function SettingsPage() {
-  const [appEnabled, setAppEnabled] = useState(true);
-  const [defaultMessage, setDefaultMessage] = useState("Login to view price");
-  const [loggingEnabled, setLoggingEnabled] = useState(false);
+  const loaderData = useLoaderData();
+  const actionData = useActionData();
+  const submit = useSubmit();
+
+  const [appEnabled, setAppEnabled] = useState(loaderData?.appEnabled ?? true);
+  const [defaultMessage, setDefaultMessage] = useState(loaderData?.defaultMessage ?? "Login to view price");
+  const [loggingEnabled, setLoggingEnabled] = useState(loaderData?.loggingEnabled ?? false);
   const [deleteAllDataModal, setDeleteAllDataModal] = useState(false);
   const [hasChanges, setHasChanges] = useState(false);
+
+  useEffect(() => {
+    if (loaderData) {
+      setAppEnabled(loaderData.appEnabled ?? true);
+      setDefaultMessage(loaderData.defaultMessage ?? "Login to view price");
+      setLoggingEnabled(loaderData.loggingEnabled ?? false);
+    }
+  }, [loaderData]);
 
   const handleToggleAppEnabled = (checked) => {
     setAppEnabled(checked);
@@ -45,15 +133,27 @@ export default function SettingsPage() {
   };
 
   const handleSaveChanges = () => {
-    console.log("Settings saved:", { appEnabled, defaultMessage, loggingEnabled });
-    // TODO: call server action to persist settings to the database
+    submit(
+      {
+        appEnabled,
+        defaultMessage,
+        loggingEnabled,
+      },
+      { method: "post", encType: "application/json" }
+    );
     setHasChanges(false);
   };
 
   const handleConfirmDeleteAll = () => {
-    console.log("All Price Gate data deleted!");
-    // TODO: call server action to delete settings/data
+    submit(
+      { actionType: "deleteAllData" },
+      { method: "post", encType: "application/json" }
+    );
     setDeleteAllDataModal(false);
+    setAppEnabled(true);
+    setDefaultMessage("Login to view price");
+    setLoggingEnabled(false);
+    setHasChanges(false);
   };
 
   return (

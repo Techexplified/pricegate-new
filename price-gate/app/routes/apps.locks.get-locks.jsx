@@ -3,42 +3,80 @@ import prisma from "../db.server";
 
 export async function loader({ request }) {
   const url = new URL(request.url);
-  const shopDomain = url.searchParams.get("shop");
+  const shopParam = url.searchParams.get("shop");
   
-  if (!shopDomain) {
-    return json({ error: "Missing shop parameter" }, { status: 400 });
+  if (!shopParam) {
+    return json(
+      { error: "Missing shop parameter", locks: [], appEnabled: false },
+      {
+        status: 400,
+        headers: {
+          "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
+          "Pragma": "no-cache",
+          "Expires": "0",
+        },
+      }
+    );
   }
-  
+
+  // Normalize shop domain (remove protocol, ports, trailing slashes)
+  const cleanShop = shopParam
+    .replace(/^https?:\/\//i, "")
+    .replace(/\/.*$/, "")
+    .split(":")[0]
+    .toLowerCase()
+    .trim();
+
   try {
     // 1. Fetch app settings for this shop
-    const settings = await prisma.appSettings.findUnique({
-      where: { shopId: shopDomain },
+    const settings = await prisma.appSettings.findFirst({
+      where: {
+        OR: [
+          { shopId: cleanShop },
+          { shopId: { contains: cleanShop } },
+          { shop: { domain: cleanShop } },
+          { shop: { domain: { contains: cleanShop } } },
+          { shop: { id: cleanShop } },
+        ],
+      },
     });
-    
-    // 2. If app is disabled, return empty locks array
-    if (settings && !settings.appEnabled) {
+
+    const isAppEnabled = settings ? Boolean(settings.appEnabled) : true;
+
+    // 2. If app is disabled, return empty locks immediately (all prices/products show normally)
+    if (!isAppEnabled) {
       return json(
-        { locks: [], appEnabled: false },
+        {
+          locks: [],
+          appEnabled: false,
+        },
         {
           headers: {
-            "Cache-Control": "public, max-age=300",
+            "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
+            "Pragma": "no-cache",
+            "Expires": "0",
           },
         }
       );
     }
-    
+
     // 3. Fetch active locks for this shop
     const locks = await prisma.lock.findMany({
       where: {
-        shop: { domain: shopDomain },
+        OR: [
+          { shopId: cleanShop },
+          { shop: { domain: cleanShop } },
+          { shop: { domain: { contains: cleanShop } } },
+          { shop: { id: cleanShop } },
+        ],
         status: "active",
       },
       include: {
         lockedProducts: true,
       },
     });
-    
-    // 4. Format locks for storefront consumption
+
+    // 4. Format locks - use default message as fallback
     const formattedLocks = locks.map((lock) => ({
       id: lock.id,
       protectionType: lock.protectionType,
@@ -50,23 +88,25 @@ export async function loader({ request }) {
       accessType: lock.accessType,
       accessData: lock.accessData,
       unauthorizedExperience: lock.unauthorizedExperience,
-      // Use lock's custom message, fall back to default from settings, then to hardcoded default
+      // Priority: lock's custom message → default from settings → hardcoded fallback
       unauthorizedMessage:
         lock.unauthorizedMessage ||
         settings?.defaultMessage ||
         "Login to view price",
       evaluationPriority: lock.evaluationPriority,
     }));
-    
-    // 5. Return locks with cache header
+
+    // 5. Return active locks with no-cache headers for instant updates
     return json(
-      { 
+      {
         locks: formattedLocks,
         appEnabled: true,
       },
       {
         headers: {
-          "Cache-Control": "public, max-age=300",
+          "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
+          "Pragma": "no-cache",
+          "Expires": "0",
         },
       }
     );
@@ -74,7 +114,14 @@ export async function loader({ request }) {
     console.error("Price Gate App Proxy error:", error);
     return json(
       { error: "Failed to fetch locks", locks: [], appEnabled: false },
-      { status: 500 }
+      {
+        status: 500,
+        headers: {
+          "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
+          "Pragma": "no-cache",
+          "Expires": "0",
+        },
+      }
     );
   }
 }

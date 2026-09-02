@@ -1,7 +1,14 @@
 // Price Gate - Hide prices/products based on locks
 (function() {
-  // Get shop domain from Shopify Liquid variable
-  const shopDomain = window.location.hostname; // e.g., "example.myshopify.com"
+  // Get shop domain from Shopify Liquid variable, Shopify global object, or hostname
+  function getShopDomain() {
+    const blockEl = document.querySelector('[data-price-gate-block]');
+    return (
+      blockEl?.dataset?.shopDomain ||
+      window.Shopify?.shop ||
+      window.location.hostname
+    );
+  }
   
   // Customer data is rendered by Liquid because Shopify.customer is not
   // available as a storefront JavaScript API.
@@ -37,12 +44,25 @@
   // Fetch active locks from app proxy
   async function fetchLocks() {
     try {
-      const response = await fetch(`/apps/locks/get-locks?shop=${shopDomain}`);
+      const shopDomain = getShopDomain();
+      const response = await fetch(
+        `/apps/locks/get-locks?shop=${encodeURIComponent(shopDomain)}&_t=${Date.now()}`,
+        {
+          cache: 'no-store',
+          headers: {
+            'Pragma': 'no-cache',
+            'Cache-Control': 'no-cache',
+          },
+        }
+      );
       if (!response.ok) {
         console.warn('Price Gate: Failed to fetch locks', response.status);
         return [];
       }
       const data = await response.json();
+      if (data.appEnabled === false) {
+        return [];
+      }
       return data.locks || [];
     } catch (error) {
       console.error('Price Gate: Failed to fetch locks', error);

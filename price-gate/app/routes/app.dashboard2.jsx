@@ -2,6 +2,7 @@ import { useLoaderData, useNavigate } from "react-router";
 import { authenticate } from "../shopify.server";
 import prisma from "../db.server";
 import Button from "../components/Button/Button";
+import InfoBanner from "../components/InfoBanner/InfoBanner";
 import MetricCard from "../components/MetricCard/MetricCard";
 import ProtectedProductsCard from "../components/ProtectedProductsCard/ProtectedProductsCard";
 import RecentLocksTable from "../components/RecentLocksTable/RecentLocksTable";
@@ -10,9 +11,27 @@ import styles from "./app.dashboard2.module.css";
 export async function loader({ request }) {
   const { session, admin } = await authenticate.admin(request);
   
+  // Fetch app settings for this shop
+  const settings = await prisma.appSettings.findFirst({
+    where: {
+      OR: [
+        { shopId: session.shop },
+        { shop: { domain: session.shop } },
+        { shop: { id: session.shop } },
+      ],
+    },
+  });
+  const appEnabled = settings ? settings.appEnabled : true;
+
   // Fetch all locks for this shop
   const locks = await prisma.lock.findMany({
-    where: { shop: { domain: session.shop } },
+    where: {
+      OR: [
+        { shopId: session.shop },
+        { shop: { domain: session.shop } },
+        { shop: { id: session.shop } },
+      ],
+    },
     include: {
       lockedProducts: true,
     },
@@ -50,16 +69,19 @@ export async function loader({ request }) {
   }));
 
   // Derive metrics from real data
-  const activeLockCount = formattedLocks.filter(l => l.status === 'active').length;
+  const rawActiveLocks = formattedLocks.filter(l => l.status === 'active');
+  const activeLockCount = appEnabled ? rawActiveLocks.length : 0;
   const draftLockCount = formattedLocks.filter(l => l.status === 'draft').length;
   
   // Protected products logic
-  const hasAllProductsLock = formattedLocks.some(l => l.scope === 'all' && l.status === 'active');
+  const hasAllProductsLock = appEnabled && formattedLocks.some(l => l.scope === 'all' && l.status === 'active');
   const selectedProductIds = new Set(
-    locks
-      .filter(l => l.status === 'active' && l.scope === 'selected')
-      .flatMap(l => l.lockedProducts || [])
-      .map(lp => lp.productId)
+    appEnabled
+      ? locks
+          .filter(l => l.status === 'active' && l.scope === 'selected')
+          .flatMap(l => l.lockedProducts || [])
+          .map(lp => lp.productId)
+      : []
   );
   const protectedProductsInfo = {
     isAll: hasAllProductsLock,
@@ -68,14 +90,16 @@ export async function loader({ request }) {
   };
   
   // Protected customers
-  const activeLocks = formattedLocks.filter(l => l.status === 'active');
+  const activeLocks = appEnabled ? rawActiveLocks : [];
   const tags = [...new Set(
     activeLocks
       .filter(l => l.accessType === 'customer_tag')
       .map(l => l.accessData?.tag)
       .filter(Boolean)
   )];
-  const protectedCustomers = activeLocks.length === 0
+  const protectedCustomers = !appEnabled
+    ? 'Disabled'
+    : activeLocks.length === 0
     ? 'All'
     : tags.length === 0
     ? 'Logged-in only'
@@ -87,6 +111,7 @@ export async function loader({ request }) {
   const recentLocks = formattedLocks.slice(0, 3);
   
   return {
+    appEnabled,
     locks: formattedLocks,
     activeLockCount,
     draftLockCount,
@@ -129,7 +154,7 @@ const EmptyStateIcon = () => (
 );
 
 export default function Dashboard2Page() {
-  const { locks, recentLocks, activeLockCount, draftLockCount, protectedProductsInfo, protectedCustomers } = useLoaderData();
+  const { locks, recentLocks, activeLockCount, draftLockCount, protectedProductsInfo, protectedCustomers, appEnabled } = useLoaderData();
   const navigate = useNavigate();
 
   const handleCreateLock = () => {
@@ -147,6 +172,19 @@ export default function Dashboard2Page() {
   return (
     <div className={styles.pageContainer}>
       <main className={styles.main}>
+        {/* Banner if app is disabled */}
+        {!appEnabled && (
+          <div style={{ marginBottom: "20px" }}>
+            <InfoBanner
+              title="Price Gate is disabled in Settings"
+              message="All storefront locks are paused. Enable Price Gate in Settings to activate your locks on the store."
+              linkText="Go to Settings"
+              linkHref="/app/settings"
+              linkExternal={false}
+            />
+          </div>
+        )}
+
         {/* Welcome Hero Section */}
         <section className={styles.welcomeHero}>
           <div className={styles.heroLeft}>
@@ -169,8 +207,8 @@ export default function Dashboard2Page() {
             icon={<LockIconBadge />}
             title="Active locks"
             value={String(activeLockCount)}
-            subtext="Currently active"
-            badgeColor="blue"
+            subtext={!appEnabled ? "App disabled in Settings" : "Currently active"}
+            badgeColor={!appEnabled ? "gray" : "blue"}
           />
 
           {/* Card 2: Draft locks */}
