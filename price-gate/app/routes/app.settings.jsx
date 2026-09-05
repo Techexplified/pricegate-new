@@ -8,6 +8,7 @@ import ToggleSwitch from "../components/ToggleSwitch/ToggleSwitch";
 import SettingsSection from "../components/SettingsSection/SettingsSection";
 import ThemeCompatibilityCard from "../components/ThemeCompatibilityCard/ThemeCompatibilityCard";
 import DeleteAllDataModal from "../components/DeleteAllDataModal/DeleteAllDataModal";
+import { requireCompletedOnboarding } from "../services/onboarding.server";
 import styles from "./app.settings.module.css";
 
 const themeInfo = {
@@ -27,6 +28,7 @@ const TrashIcon = () => (
 export const loader = async ({ request }) => {
   const { session } = await authenticate.admin(request);
   const shopId = session.shop;
+  await requireCompletedOnboarding(shopId, request);
 
   // Ensure Shop exists in database
   await db.shop.upsert({
@@ -75,6 +77,9 @@ export const action = async ({ request }) => {
     await db.appSettings.deleteMany({
       where: { shopId },
     });
+    await db.onboarding.deleteMany({
+      where: { shopId },
+    });
     await syncLocksValidationConfig(admin, shopId);
     return { success: true, deleted: true };
   }
@@ -97,7 +102,7 @@ export const action = async ({ request }) => {
   // Synchronize active locks & global enabled state with Shopify Validation Function
   await syncLocksValidationConfig(admin, shopId);
 
-  return { success: true, settings: updated };
+  return { success: true, settings : updated };
 };
 
 export default function SettingsPage() {

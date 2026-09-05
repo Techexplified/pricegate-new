@@ -7,6 +7,7 @@ Price Gate - Hides prices/products based on lock rules
   data-price-gate-block
   data-shop-domain="{{ shop.permanent_domain | default: shop.myshopify_domain }}"
   {% if product %}data-price-gate-product-id="{{ product.id }}"{% endif %}
+  data-login-url="{{ routes.account_login_url | default: '/account/login' }}"
 >
   <!-- Block content wrapper -->
 </div>
@@ -14,7 +15,8 @@ Price Gate - Hides prices/products based on lock rules
 <script id="price-gate-customer" type="application/json">
   {
     "loggedIn": {% if customer %}true{% else %}false{% endif %},
-    "tags": {{ customer.tags | json }}
+    "tags": {{ customer.tags | json }},
+    "loginUrl": {{ routes.account_login_url | default: '/account/login' | json }}
   }
 </script>
 

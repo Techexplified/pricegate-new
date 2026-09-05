@@ -14,9 +14,11 @@
   // available as a storefront JavaScript API.
   function getCustomerContext() {
     const customerElement = document.getElementById('price-gate-customer');
+    const blockEl = document.querySelector('[data-price-gate-block]');
+    const fallbackLoginUrl = blockEl?.dataset?.loginUrl || '/account/login';
 
     if (!customerElement) {
-      return { loggedIn: false, tags: [] };
+      return { loggedIn: false, tags: [], loginUrl: fallbackLoginUrl };
     }
 
     try {
@@ -24,10 +26,11 @@
       return {
         loggedIn: customer.loggedIn === true,
         tags: Array.isArray(customer.tags) ? customer.tags : [],
+        loginUrl: customer.loginUrl || fallbackLoginUrl,
       };
     } catch (error) {
       console.warn('Price Gate: Failed to read customer context', error);
-      return { loggedIn: false, tags: [] };
+      return { loggedIn: false, tags: [], loginUrl: fallbackLoginUrl };
     }
   }
 
@@ -112,7 +115,145 @@
   ].join(', ');
 
   function getCleanProductId(productId) {
-    return String(productId).split('/').pop();
+    if (!productId && productId !== 0) return '';
+    return String(productId).trim().split('/').pop() || '';
+  }
+
+  function isSafeProductContainer(el) {
+    if (!el || (el.nodeType !== 1 && !(typeof Element !== 'undefined' && el instanceof Element))) {
+      return false;
+    }
+    const tagName = (el.tagName || '').toUpperCase();
+    if (['HTML', 'BODY', 'HEADER', 'NAV', 'FOOTER', 'MAIN'].includes(tagName)) {
+      return false;
+    }
+    // Defensive check: do not treat containers with site header/footer/nav as isolated product containers
+    if (typeof el.querySelector === 'function' && el.querySelector('header, nav, footer')) {
+      return false;
+    }
+    return true;
+  }
+
+  function renderProductAccessMessage(targetElement, lock) {
+    if (document.querySelector('.price-gate-product-access-message')) {
+      return;
+    }
+
+    const customer = getCustomerContext();
+    const messageEl = document.createElement('div');
+    messageEl.className = 'price-gate-product-access-message';
+    messageEl.setAttribute('role', 'alert');
+    messageEl.style.cssText =
+      'padding: 16px 20px; margin: 20px 0; background-color: #f6f6f7; border-left: 4px solid #5c6ac4; color: #202223; font-size: 15px; font-weight: 500; line-height: 1.5; border-radius: 4px;';
+
+    const messageText =
+      lock?.unauthorizedMessage &&
+      lock.unauthorizedMessage !== 'Login to view price' &&
+      lock.unauthorizedMessage !== 'Log in with an approved account to purchase this product.'
+        ? lock.unauthorizedMessage
+        : 'This product is available to approved customers only.';
+
+    const textSpan = document.createElement('span');
+    textSpan.textContent = messageText;
+    messageEl.appendChild(textSpan);
+
+    if (!customer.loggedIn && customer.loginUrl) {
+      const loginLink = document.createElement('a');
+      loginLink.href = customer.loginUrl;
+      loginLink.textContent = 'Log in';
+      loginLink.className = 'price-gate-login-link';
+      loginLink.style.cssText =
+        'margin-left: 8px; color: #5c6ac4; text-decoration: underline; font-weight: 600;';
+      messageEl.appendChild(document.createTextNode(' '));
+      messageEl.appendChild(loginLink);
+    }
+
+    if (targetElement && targetElement.parentNode) {
+      targetElement.parentNode.insertBefore(messageEl, targetElement);
+    } else {
+      const blockEl = document.querySelector('[data-price-gate-block]');
+      if (blockEl) {
+        blockEl.appendChild(messageEl);
+      } else {
+        document.body.prepend(messageEl);
+      }
+    }
+  }
+
+  function hideProductDetailContent(lock) {
+    const blockEl = document.querySelector('[data-price-gate-block]');
+    const containerSelectors = [
+      '.product',
+      '.product-section',
+      '.product-single',
+      '.product-template',
+      '.product-template__container',
+      '[data-section-type="product"]',
+      '.main-product',
+      'section.product',
+      'section.shopify-section-main-product',
+      'section[id*="MainProduct"]',
+      'section[id*="main-product"]'
+    ];
+
+    let targetContainer = null;
+
+    if (blockEl) {
+      targetContainer = blockEl.closest(containerSelectors.join(', '));
+    }
+
+    if (!isSafeProductContainer(targetContainer)) {
+      for (const selector of containerSelectors) {
+        const candidate = document.querySelector(`main ${selector}, ${selector}`);
+        if (isSafeProductContainer(candidate)) {
+          targetContainer = candidate;
+          break;
+        }
+      }
+    }
+
+    if (isSafeProductContainer(targetContainer)) {
+      targetContainer.style.display = 'none';
+      targetContainer.classList.add('price-gate-hidden');
+      renderProductAccessMessage(targetContainer, lock);
+      return true;
+    }
+
+    // Fallback: hide key product-detail elements only
+    const keyElementSelectors = [
+      // Product Title
+      'h1.product__title, h1.product-title, h1.product-single__title, .product__title, .product-title, .product-single__title, [data-product-title]',
+      // Media / Gallery
+      '.product__media-wrapper, .product-media-container, .product-gallery, .product-single__photos, .product-single__media, [data-product-media-container], .product-images, .product__gallery, .media-gallery',
+      // Product Form
+      'form[action*="/cart/add"], form[data-type="add-to-cart-form"], .shopify-product-form, .product-form, .product__form',
+      // Product Description
+      '.product__description, .product-description, .product-single__description, [data-product-description], .product-details__description',
+      // Price area
+      '[data-price], .price, .product-price, .product__price, .product-single__price'
+    ];
+
+    const elementsToHide = [];
+    keyElementSelectors.forEach((selector) => {
+      document.querySelectorAll(selector).forEach((el) => {
+        if (isSafeProductContainer(el) && !el.closest('header, nav, footer')) {
+          elementsToHide.push(el);
+        }
+      });
+    });
+
+    if (elementsToHide.length > 0) {
+      elementsToHide.forEach((el) => {
+        el.style.display = 'none';
+        el.classList.add('price-gate-hidden');
+      });
+      const firstEl = elementsToHide[0];
+      renderProductAccessMessage(firstEl, lock);
+      return true;
+    }
+
+    console.warn('Price Gate: Could not find reliable product-detail container or elements to hide.');
+    return false;
   }
 
   function getSelectedProductContainers(selectedProductIds) {
@@ -120,6 +261,7 @@
 
     selectedProductIds.forEach((productId) => {
       const cleanId = getCleanProductId(productId);
+      if (!cleanId) return;
       const selectors = [
         `[data-product-id="${cleanId}"]`,
         `[data-product-id="${productId}"]`,
@@ -144,9 +286,11 @@
       return [];
     }
 
-    const selectedIds = new Set(lock.selectedProductIds.map(getCleanProductId));
-    const currentProductId = document.querySelector('[data-price-gate-product-id]')?.dataset.priceGateProductId;
-    if (currentProductId && selectedIds.has(currentProductId)) {
+    const selectedIds = new Set(lock.selectedProductIds.map(getCleanProductId).filter(Boolean));
+    const currentProductEl = document.querySelector('[data-price-gate-product-id]');
+    const currentProductId = currentProductEl?.dataset?.priceGateProductId;
+    const cleanCurrentId = getCleanProductId(currentProductId);
+    if (cleanCurrentId && selectedIds.has(cleanCurrentId)) {
       return priceElements;
     }
 
@@ -170,10 +314,12 @@
       return { buttons: [], forms: [] };
     }
 
-    const selectedIds = new Set(lock.selectedProductIds.map(getCleanProductId));
-    const currentProductId = document.querySelector('[data-price-gate-product-id]')?.dataset.priceGateProductId;
+    const selectedIds = new Set(lock.selectedProductIds.map(getCleanProductId).filter(Boolean));
+    const currentProductEl = document.querySelector('[data-price-gate-product-id]');
+    const currentProductId = currentProductEl?.dataset?.priceGateProductId;
+    const cleanCurrentId = getCleanProductId(currentProductId);
 
-    if (currentProductId && selectedIds.has(currentProductId)) {
+    if (cleanCurrentId && selectedIds.has(cleanCurrentId)) {
       return {
         buttons: Array.from(document.querySelectorAll(purchaseButtonSelectors)),
         forms: Array.from(document.querySelectorAll(formSelectors))
@@ -241,7 +387,12 @@
 
     // 4. Render one accessible notification for this page, even when a theme
     // exposes separate forms for Add to cart and Buy now.
-    if (forms.length > 0 && !document.querySelector('.price-gate-purchase-blocked-message')) {
+    // Do not create a duplicate message if a product-access message is already rendered.
+    if (
+      forms.length > 0 &&
+      !document.querySelector('.price-gate-purchase-blocked-message') &&
+      !document.querySelector('.price-gate-product-access-message')
+    ) {
       const messageEl = document.createElement('div');
       messageEl.className = 'price-gate-purchase-blocked-message';
       messageEl.setAttribute('role', 'alert');
@@ -288,9 +439,20 @@
           el.style.display = 'none';
         });
       } else if (lock.scope === 'selected' && lock.selectedProductIds?.length > 0) {
-        // Hide only selected products
+        const selectedIds = new Set(lock.selectedProductIds.map(getCleanProductId).filter(Boolean));
+        const currentProductEl = document.querySelector('[data-price-gate-product-id]');
+        const currentProductId = currentProductEl?.dataset?.priceGateProductId;
+        const cleanCurrentId = getCleanProductId(currentProductId);
+
+        // If on the product detail page for a selected locked product, hide product detail content
+        if (cleanCurrentId && selectedIds.has(cleanCurrentId)) {
+          hideProductDetailContent(lock);
+        }
+
+        // Hide only selected products on collection / search / card listings
         lock.selectedProductIds.forEach(productId => {
           const cleanId = getCleanProductId(productId);
+          if (!cleanId) return;
           document.querySelectorAll(`
             [data-product-id="${cleanId}"],
             [data-product-id="${productId}"],

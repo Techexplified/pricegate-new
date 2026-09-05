@@ -42,9 +42,24 @@ model Shop {
   // Relations
   locks           Lock[]
   settings        AppSettings?
+  onboarding      Onboarding?
   
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
+}
+
+// Onboarding status per shop
+model Onboarding {
+  id                String    @id @default(cuid())
+  shopId            String    @unique
+  shop              Shop      @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  
+  themeEditorOpened Boolean   @default(false)
+  completed         Boolean   @default(false)
+  completedAt       DateTime?
+  
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
 }
 
 // Global app settings per shop

@@ -1,8 +1,26 @@
+import { redirect } from "react-router";
 import WelcomeCard from "../components/WelcomeCard/WelcomeCard";
 import GettingStartedCard from "../components/GettingStartedCard/GettingStartedCard";
 import ProtectionStatusCard from "../components/ProtectionStatusCard/ProtectionStatusCard";
 import FeatureCard from "../components/FeatureCard/FeatureCard";
 import styles from "./app.dashboard.module.css";
+
+import { authenticate } from "../shopify.server";
+import { requireCompletedOnboarding } from "../services/onboarding.server";
+
+export const loader = async ({ request }) => {
+  let shopId = "mock-shop.myshopify.com";
+  if (process.env.MOCK_AUTH !== "true") {
+    const { session } = await authenticate.admin(request);
+    shopId = session.shop;
+  }
+
+  // Ensures shop and onboarding record exist in Neon DB and redirects to /app/onboarding if incomplete
+  await requireCompletedOnboarding(shopId, request);
+
+  const url = new URL(request.url);
+  return redirect(`/app/dashboard2${url.search}`);
+};
 
 // Feature Card Icons (inline SVGs)
 const PriceTagIcon = () => (

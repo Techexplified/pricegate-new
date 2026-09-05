@@ -1,0 +1,634 @@
+.container {
+  min-height: 100vh;
+  background-color: #f8fafc;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 40px 24px 80px;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  color: #1e293b;
+  box-sizing: border-box;
+}
+
+.contentWrapper {
+  max-width: 1060px;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 36px;
+}
+
+/* ==========================================================================
+   Hero Section (Top)
+   ========================================================================== */
+.heroSection {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr;
+  gap: 40px;
+  align-items: center;
+  padding: 10px 0 0;
+}
+
+.heroLeft {
+  display: flex;
+  flex-direction: column;
+}
+
+.heroTitle {
+  font-size: 32px;
+  font-weight: 800;
+  color: #0f172a;
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+  margin: 0 0 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.heroSubtitle {
+  font-size: 15px;
+  color: #64748b;
+  line-height: 1.55;
+  margin: 0 0 28px;
+}
+
+.featuresList {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.featureItem {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.featureIconBox {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background-color: #eef2ff;
+  color: #2f5dff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: transform 0.2s ease;
+}
+
+.featureItem:hover .featureIconBox {
+  transform: scale(1.05);
+}
+
+.featureIconBox svg {
+  width: 20px;
+  height: 20px;
+}
+
+.featureInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.featureTitle {
+  font-size: 15px;
+  font-weight: 700;
+  color: #0f172a;
+  line-height: 1.3;
+}
+
+.featureDescription {
+  font-size: 13.5px;
+  color: #64748b;
+  line-height: 1.4;
+}
+
+/* ==========================================================================
+   Hero Right Graphic / Visual Mockup
+   ========================================================================== */
+.heroRight {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 30px 20px 20px;
+}
+
+.decorContainer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.decorDashedCircle {
+  position: absolute;
+  top: 20px;
+  right: 30px;
+  width: 340px;
+  height: 260px;
+  border: 1.5px dashed #cbd5e1;
+  border-radius: 50%;
+  opacity: 0.6;
+}
+
+.leafIllustration {
+  position: absolute;
+  right: 0;
+  top: 25%;
+  opacity: 0.2;
+}
+
+/* Floating Card Common Styles */
+.floatingBadge {
+  position: absolute;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 8px 12px;
+  box-shadow: 0 10px 20px -3px rgba(0, 0, 0, 0.07), 0 4px 6px -2px rgba(0, 0, 0, 0.03);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  z-index: 10;
+  animation: floatSlow 6s ease-in-out infinite;
+}
+
+.floatingBadgeTopRight {
+  top: 10px;
+  right: -5px;
+}
+
+.floatingBadgeBottomLeft {
+  bottom: 30px;
+  left: -20px;
+  animation-delay: -2s;
+}
+
+.floatingBadgeBottomRight {
+  bottom: 5px;
+  right: -10px;
+  animation-delay: -4s;
+}
+
+.floatingIcon {
+  width: 18px;
+  height: 18px;
+  color: #2f5dff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.floatingText {
+  font-size: 12px;
+  font-weight: 600;
+  color: #334155;
+  white-space: nowrap;
+}
+
+.topLockCircle {
+  position: absolute;
+  top: 20px;
+  left: 30px;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 2px solid #dbeafe;
+  box-shadow: 0 8px 16px rgba(47, 93, 255, 0.14);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #2f5dff;
+  z-index: 11;
+  animation: pulseSoft 4s ease-in-out infinite;
+}
+
+.topLockCircle svg {
+  width: 22px;
+  height: 22px;
+}
+
+/* Main Mockup Browser Box */
+.mockBrowser {
+  width: 100%;
+  max-width: 360px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  box-shadow: 0 16px 36px -8px rgba(15, 23, 42, 0.08), 0 4px 12px -2px rgba(15, 23, 42, 0.03);
+  overflow: hidden;
+  position: relative;
+  z-index: 5;
+}
+
+.mockBrowserHeader {
+  background: #f8fafc;
+  padding: 10px 14px;
+  border-bottom: 1px solid #f1f5f9;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mockDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.dotRed { background-color: #ef4444; opacity: 0.8; }
+.dotYellow { background-color: #f59e0b; opacity: 0.8; }
+.dotGreen { background-color: #10b981; opacity: 0.8; }
+
+.mockBrowserBody {
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.mockProductGrid {
+  display: grid;
+  grid-template-columns: 110px 1fr;
+  gap: 16px;
+  align-items: center;
+}
+
+.mockProductImage {
+  width: 110px;
+  height: 110px;
+  background: #f1f5f9;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #94a3b8;
+}
+
+.mockProductDetails {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mockSkeletonTitle {
+  width: 90%;
+  height: 12px;
+  background-color: #e2e8f0;
+  border-radius: 6px;
+}
+
+.mockSkeletonText {
+  width: 100%;
+  height: 8px;
+  background-color: #f1f5f9;
+  border-radius: 4px;
+}
+
+.mockSkeletonTextShort {
+  width: 60%;
+  height: 8px;
+  background-color: #f1f5f9;
+  border-radius: 4px;
+}
+
+.mockPriceDots {
+  display: flex;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.mockPriceDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: #0f172a;
+}
+
+.mockLoginButton {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background-color: #eef2ff;
+  color: #2f5dff;
+  border: 1px solid #c7d2fe;
+  padding: 7px 12px;
+  border-radius: 7px;
+  font-size: 11.5px;
+  font-weight: 600;
+  margin-top: 4px;
+}
+
+.mockLoginButton svg {
+  width: 13px;
+  height: 13px;
+}
+
+/* ==========================================================================
+   3-Step Card (Bottom)
+   ========================================================================== */
+.stepsCard {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  padding: 32px 36px 36px;
+  box-shadow: 0 6px 18px -4px rgba(0, 0, 0, 0.04);
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
+.stepsCardTitle {
+  font-size: 18px;
+  font-weight: 700;
+  color: #0f172a;
+  margin: 0;
+}
+
+.stepsRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.stepItem {
+  flex: 1;
+  background-color: #f8fafc;
+  border: 1px solid #f1f5f9;
+  border-radius: 12px;
+  padding: 18px;
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  transition: all 0.2s ease;
+}
+
+.stepItem:hover {
+  background-color: #ffffff;
+  border-color: #cbd5e1;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.03);
+}
+
+.stepIconBox {
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  background-color: #ecfdf5;
+  color: #10b981;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.stepIconBox svg {
+  width: 20px;
+  height: 20px;
+}
+
+.stepContent {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.stepHeader {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.stepNumber {
+  font-size: 13px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.stepTitle {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.stepDescription {
+  font-size: 13px;
+  color: #64748b;
+  line-height: 1.45;
+  margin: 0;
+}
+
+.stepArrow {
+  color: #94a3b8;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.stepArrow svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* ==========================================================================
+   Action & Bottom CTA
+   ========================================================================== */
+.actionSection {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  margin-top: 8px;
+}
+
+.actionHeading {
+  font-size: 15px;
+  font-weight: 600;
+  color: #1e293b;
+  margin: 0;
+}
+
+.buttonGroup {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  position: relative;
+}
+
+.themeEditorButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background-color: #2f5dff;
+  color: #ffffff;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-size: 13.5px;
+  font-weight: 600;
+  height: 38px;
+  padding: 0 16px;
+  border-radius: 8px;
+  border: 1px solid #2f5dff;
+  cursor: pointer;
+  box-shadow: 0 2px 5px rgba(47, 93, 255, 0.16);
+  transition: all 0.2s ease;
+  text-decoration: none;
+  box-sizing: border-box;
+  user-select: none;
+  white-space: nowrap;
+}
+
+.themeEditorButton svg,
+.createLockButton svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+.themeEditorButton:hover {
+  background-color: #1a4ce6;
+  border-color: #1a4ce6;
+  box-shadow: 0 4px 10px rgba(47, 93, 255, 0.22);
+  transform: translateY(-1px);
+}
+
+.themeEditorButton:active {
+  transform: translateY(0);
+}
+
+/* Tooltip wrapper for the Create Lock button */
+.tooltipWrapper {
+  position: relative;
+  display: inline-block;
+}
+
+.createLockButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-size: 13.5px;
+  font-weight: 600;
+  height: 38px;
+  padding: 0 16px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  transition: all 0.2s ease;
+  cursor: pointer;
+  user-select: none;
+  box-sizing: border-box;
+  white-space: nowrap;
+}
+
+.createLockButtonEnabled {
+  background-color: #2f5dff;
+  color: #ffffff;
+  border-color: #2f5dff;
+  box-shadow: 0 2px 5px rgba(47, 93, 255, 0.16);
+}
+
+.createLockButtonEnabled:hover {
+  background-color: #1a4ce6;
+  border-color: #1a4ce6;
+  box-shadow: 0 4px 10px rgba(47, 93, 255, 0.22);
+  transform: translateY(-1px);
+}
+
+.createLockButtonEnabled:active {
+  transform: translateY(0);
+}
+
+.createLockButtonDisabled {
+  background-color: #e2e8f0;
+  color: #94a3b8;
+  border-color: #cbd5e1;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+/* Tooltip Bubble */
+.tooltipBubble {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 50%;
+  transform: translateX(-50%) translateY(4px);
+  background-color: #0f172a;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 500;
+  padding: 6px 12px;
+  border-radius: 6px;
+  white-space: nowrap;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: all 0.2s ease;
+  z-index: 20;
+}
+
+.tooltipBubble::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  border-width: 5px;
+  border-style: solid;
+  border-color: #0f172a transparent transparent transparent;
+}
+
+.tooltipWrapper:hover .tooltipBubble {
+  opacity: 1;
+  visibility: visible;
+  transform: translateX(-50%) translateY(0);
+}
+
+/* ==========================================================================
+   Animations & Responsive
+   ========================================================================== */
+@keyframes floatSlow {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes pulseSoft {
+  0%, 100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.04);
+  }
+}
+
+@media (max-width: 900px) {
+  .heroSection {
+    grid-template-columns: 1fr;
+    gap: 32px;
+  }
+  
+  .stepsRow {
+    flex-direction: column;
+  }
+  
+  .stepArrow {
+    transform: rotate(90deg);
+  }
+}

@@ -8,8 +8,11 @@ import ProtectedProductsCard from "../components/ProtectedProductsCard/Protected
 import RecentLocksTable from "../components/RecentLocksTable/RecentLocksTable";
 import styles from "./app.dashboard2.module.css";
 
+import { requireCompletedOnboarding } from "../services/onboarding.server";
+
 export async function loader({ request }) {
   const { session, admin } = await authenticate.admin(request);
+  await requireCompletedOnboarding(session.shop, request);
   
   // Fetch app settings for this shop
   const settings = await prisma.appSettings.findFirst({

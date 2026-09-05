@@ -9,12 +9,14 @@ import TabNav from "../components/TabNav/TabNav";
 import LockTable from "../components/LockTable/LockTable";
 import DeactivateLockModal from "../components/DeactivateLockModal/DeactivateLockModal";
 import DeleteLockModal from "../components/DeleteLockModal/DeleteLockModal";
+import { requireCompletedOnboarding } from "../services/onboarding.server";
 import styles from "./app.mnglocks.module.css";
 
 // Loader to fetch existing locks for the current shop
 export const loader = async ({ request }) => {
   const { session } = await authenticate.admin(request);
   const shopId = session.shop;
+  await requireCompletedOnboarding(shopId, request);
 
   const settings = await db.appSettings.findFirst({
     where: {

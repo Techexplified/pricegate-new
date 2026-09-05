@@ -20,7 +20,33 @@ export const action = async ({ request }) => {
   const { session, admin } = await authenticate.admin(request);
   const shopId = session.shop;
 
-  const data = await request.json();
+  let data;
+  const contentType = request.headers.get("content-type") || "";
+  if (contentType.includes("application/json")) {
+    data = await request.json();
+  } else {
+    const formData = await request.formData();
+    const rawData = Object.fromEntries(formData);
+    let parsedProductIds = [];
+    if (rawData.selectedProductIds) {
+      if (Array.isArray(rawData.selectedProductIds)) {
+        parsedProductIds = rawData.selectedProductIds;
+      } else if (typeof rawData.selectedProductIds === "string") {
+        try {
+          parsedProductIds = JSON.parse(rawData.selectedProductIds);
+        } catch {
+          parsedProductIds = rawData.selectedProductIds
+            .split(",")
+            .map((s) => s.trim())
+            .filter(Boolean);
+        }
+      }
+    }
+    data = {
+      ...rawData,
+      selectedProductIds: parsedProductIds,
+    };
+  }
 
   // Ensure Shop exists in database
   await db.shop.upsert({
@@ -37,19 +63,20 @@ export const action = async ({ request }) => {
     data: {
       shopId,
       name: data.lockName || "Untitled Lock",
-      protectionType: data.protectionType,
-      scope: data.scope,
-      accessType: data.accessType,
+      protectionType: data.protectionType || "price",
+      scope: data.scope || "all",
+      accessType: data.accessType || "logged_in",
       accessData: data.accessType === "customer_tag" ? { tag: data.selectedCustomerTag } : {},
-      unauthorizedExperience: data.unauthorizedExperience,
-      unauthorizedMessage: data.unauthorizedMessage,
+      unauthorizedExperience: data.unauthorizedExperience || "Replace price with text",
+      unauthorizedMessage: data.unauthorizedMessage || "Login to view price",
       status: data.status || "draft",
       lockedProducts: {
-        create: (data.scope === "selected" && data.selectedProductIds)
-          ? data.selectedProductIds.map((productId) => ({
-              productId,
-            }))
-          : [],
+        create:
+          data.scope === "selected" && Array.isArray(data.selectedProductIds)
+            ? data.selectedProductIds.map((productId) => ({
+                productId: String(productId),
+              }))
+            : [],
       },
     },
   });
@@ -66,9 +93,12 @@ const ChevronDownIcon = () => (
   </svg>
 );
 
+import { requireCompletedOnboarding } from "../services/onboarding.server";
+
 // Server-side loader to fetch products using Shopify Admin GraphQL API
 export const loader = async ({ request }) => {
-  const { admin } = await authenticate.admin(request);
+  const { session, admin } = await authenticate.admin(request);
+  await requireCompletedOnboarding(session.shop, request);
   const url = new URL(request.url);
   const search = url.searchParams.get("search") || "";
   const after = url.searchParams.get("after");
@@ -179,14 +209,14 @@ export default function CreateLockPage() {
         lockName,
         protectionType,
         scope,
-        selectedProductIds: scope === "selected" ? selectedProductIds : [],
+        selectedProductIds: JSON.stringify(scope === "selected" ? selectedProductIds : []),
         accessType,
-        selectedCustomerTag: accessType === "customer_tag" ? selectedCustomerTag : null,
+        selectedCustomerTag: accessType === "customer_tag" ? selectedCustomerTag : "",
         unauthorizedExperience,
         unauthorizedMessage,
         status: "active",
       },
-      { method: "post", encType: "application/json" }
+      { method: "post" }
     );
   };
 
@@ -197,14 +227,14 @@ export default function CreateLockPage() {
         lockName,
         protectionType,
         scope,
-        selectedProductIds: scope === "selected" ? selectedProductIds : [],
+        selectedProductIds: JSON.stringify(scope === "selected" ? selectedProductIds : []),
         accessType,
-        selectedCustomerTag: accessType === "customer_tag" ? selectedCustomerTag : null,
+        selectedCustomerTag: accessType === "customer_tag" ? selectedCustomerTag : "",
         unauthorizedExperience,
         unauthorizedMessage,
         status: "draft",
       },
-      { method: "post", encType: "application/json" }
+      { method: "post" }
     );
   };
 
