@@ -92,7 +92,7 @@
     return true; // Default: allow access
   }
 
-  const priceSelector = '[data-price], .price, .product-price';
+  const priceSelector = '.price-item--sale, .price-item_group, [data-price], .price, .product-price';
   const purchaseButtonSelectors = [
     'button[name="add"]',
     'input[name="add"]',
