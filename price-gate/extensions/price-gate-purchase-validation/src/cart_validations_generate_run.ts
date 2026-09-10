@@ -3,6 +3,7 @@ export interface LockConfigItem {
   scope: "all" | "selected" | string;
   accessType: "logged_in" | "customer_tag" | string;
   requiredTag?: string | null;
+  customMessage?: string | null;
   productIds?: string[];
 }
 
@@ -67,6 +68,21 @@ export interface CartValidationsGenerateRunResult {
   }>;
 }
 
+const CONFIGURATION_ERROR =
+  "Checkout protection is temporarily unavailable. Please contact the store.";
+
+function blockForConfigurationError(): CartValidationsGenerateRunResult {
+  return {
+    operations: [
+      {
+        validationAdd: {
+          errors: [{ message: CONFIGURATION_ERROR, target: "$.cart" }],
+        },
+      },
+    ],
+  };
+}
+
 function normalizeId(id?: string | null): string {
   if (!id) return "";
   return String(id).trim().replace(/^gid:\/\/shopify\/Product\//i, "");
@@ -77,16 +93,43 @@ function normalizeTag(tag?: string | null): string {
   return tag.trim().toLowerCase();
 }
 
+/**
+ * Treat the metafield as untrusted input.  An active Validation must never
+ * silently allow checkout because its policy has been damaged or is unknown.
+ */
+function isValidConfig(config: unknown): config is Required<Pick<LocksConfigPayload, "enabled" | "locks">> & LocksConfigPayload {
+  if (!config || typeof config !== "object") return false;
+
+  const candidate = config as LocksConfigPayload;
+  if (typeof candidate.enabled !== "boolean" || !Array.isArray(candidate.locks)) {
+    return false;
+  }
+
+  return candidate.locks.every((lock) => {
+    if (!lock || typeof lock !== "object") return false;
+    if (lock.scope !== "all" && lock.scope !== "selected") return false;
+    if (lock.accessType !== "logged_in" && lock.accessType !== "customer_tag") return false;
+    if (lock.customMessage != null && typeof lock.customMessage !== "string") return false;
+
+    if (lock.scope === "selected") {
+      if (!Array.isArray(lock.productIds) || lock.productIds.length === 0) return false;
+      if (!lock.productIds.every((id) => typeof id === "string" && normalizeId(id) !== "")) return false;
+    }
+
+    return lock.accessType !== "customer_tag" || normalizeTag(lock.requiredTag) !== "";
+  });
+}
+
 export function cartValidationsGenerateRun(
   input: CartValidationsGenerateRunInput
 ): CartValidationsGenerateRunResult {
-  // Read and parse locks configuration from validation or shop metafield
-  const rawConfig =
-    input.validation?.metafield?.value ||
-    input.shop?.metafield?.value;
+  // The Validation object's metafield is authoritative. The shop metafield is
+  // deliberately not a fallback: it only serves Liquid storefront rendering
+  // and could be stale if a multi-owner update was interrupted.
+  const rawConfig = input.validation?.metafield?.value;
 
   if (!rawConfig) {
-    return { operations: [] };
+    return blockForConfigurationError();
   }
 
   let config: LocksConfigPayload;
@@ -94,11 +137,15 @@ export function cartValidationsGenerateRun(
     config = JSON.parse(rawConfig);
   } catch (error) {
     console.error("Failed to parse Price Gate locks config metafield:", error);
-    return { operations: [] };
+    return blockForConfigurationError();
   }
 
-  // If app is globally disabled or has no active locks configured, allow all purchases
-  if (config.enabled === false || !Array.isArray(config.locks) || config.locks.length === 0) {
+  if (!isValidConfig(config)) {
+    return blockForConfigurationError();
+  }
+
+  // A valid, explicitly disabled configuration is the only disabled state.
+  if (config.enabled === false || config.locks.length === 0) {
     return { operations: [] };
   }
 
@@ -118,6 +165,7 @@ export function cartValidationsGenerateRun(
 
   const lines = Array.isArray(input.cart?.lines) ? input.cart.lines : [];
   let isCartBlocked = false;
+  let blockingMessage = "Log in with an approved account to purchase protected products.";
 
   for (const line of lines) {
     const merchandise = line.merchandise;
@@ -150,16 +198,25 @@ export function cartValidationsGenerateRun(
       if (lock.accessType === "logged_in") {
         if (!isAuthenticated) {
           passesAllLocks = false;
+          if (lock.customMessage) {
+            blockingMessage = lock.customMessage;
+          }
           break;
         }
       } else if (lock.accessType === "customer_tag") {
         if (!isAuthenticated) {
           passesAllLocks = false;
+          if (lock.customMessage) {
+            blockingMessage = lock.customMessage;
+          }
           break;
         }
         const requiredTag = normalizeTag(lock.requiredTag);
         if (!requiredTag || !customerTags.has(requiredTag)) {
           passesAllLocks = false;
+          if (lock.customMessage) {
+            blockingMessage = lock.customMessage;
+          }
           break;
         }
       }
@@ -178,7 +235,7 @@ export function cartValidationsGenerateRun(
           validationAdd: {
             errors: [
               {
-                message: "Log in with an approved account to purchase protected products.",
+                message: blockingMessage,
                 target: "$.cart",
               },
             ],

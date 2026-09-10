@@ -14,7 +14,6 @@ export default function LockTable({ locks, openMenuId, onToggleMenu, onAction })
         <thead>
           <tr className={styles.headerRow}>
             <th className={`${styles.headerCell} ${styles.nameHeader}`}>Lock name</th>
-            <th className={styles.headerCell}>Protects</th>
             <th className={styles.headerCell}>Applies to</th>
             <th className={styles.headerCell}>Access</th>
             <th className={styles.headerCell}>Status</th>
@@ -27,7 +26,7 @@ export default function LockTable({ locks, openMenuId, onToggleMenu, onAction })
         <tbody>
           {locks.length === 0 ? (
             <tr>
-              <td colSpan={7} className={styles.emptyCell}>
+              <td colSpan={6} className={styles.emptyCell}>
                 No locks found matching the criteria.
               </td>
             </tr>

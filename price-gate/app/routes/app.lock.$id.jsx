@@ -1,8 +1,9 @@
 import { useState, useEffect } from "react";
-import { useLoaderData, useNavigate, useSubmit, useSearchParams, redirect } from "react-router";
+import { useLoaderData, useNavigate, useSubmit, useSearchParams, useActionData, useNavigation, redirect } from "react-router";
 import { authenticate } from "../shopify.server";
 import db from "../db.server";
 import { syncLocksValidationConfig } from "../services/validationSync.server";
+import { validateLockInput } from "../services/lockInputValidation.server";
 import styles from "./app.lock.$id.module.css";
 import StatusBadge from "../components/StatusBadge/StatusBadge";
 import ToggleSwitch from "../components/ToggleSwitch/ToggleSwitch";
@@ -112,22 +113,72 @@ export async function action({ request, params }) {
   // Verify the lock belongs to the shop
   const lock = await db.lock.findFirst({
     where: { id, shopId: session.shop },
+    include: { lockedProducts: true },
   });
 
   if (!lock) {
     return { error: "Lock not found" };
   }
 
+  const syncStatusChange = async (previousStatus) => {
+    const syncResult = await syncLocksValidationConfig(admin, session.shop);
+    if (syncResult.success) return true;
+
+    // Restore the previous local policy and make one best-effort attempt to
+    // restore Shopify's policy too. Never report a failed activation as active.
+    await db.lock.update({ where: { id }, data: { status: previousStatus } });
+    await syncLocksValidationConfig(admin, session.shop);
+    return false;
+  };
+
+  const validateExistingLockForActivation = () =>
+    validateLockInput({
+      scope: lock.scope,
+      accessType: lock.accessType,
+      selectedProductIds: lock.lockedProducts.map(({ productId }) => productId),
+      requiredTag: lock.accessData?.tag,
+    });
+
+  const restoreLockSnapshot = async () => {
+    await db.$transaction(async (tx) => {
+      await tx.lock.update({
+        where: { id },
+        data: {
+          name: lock.name,
+          description: lock.description,
+          scope: lock.scope,
+          accessType: lock.accessType,
+          accessData: lock.accessData ?? {},
+          evaluationPriority: lock.evaluationPriority,
+          customMessage: lock.customMessage,
+          status: lock.status,
+        },
+      });
+      await tx.lockProduct.deleteMany({ where: { lockId: id } });
+      if (lock.lockedProducts.length > 0) {
+        await tx.lockProduct.createMany({
+          data: lock.lockedProducts.map(({ productId }) => ({ lockId: id, productId })),
+        });
+      }
+    });
+  };
+
   const formData = await request.formData();
   const actionType = formData.get("actionType");
 
   if (actionType === "toggleStatus") {
     const newStatus = lock.status === "active" ? "inactive" : "active";
+    if (newStatus === "active") {
+      const validationError = validateExistingLockForActivation();
+      if (validationError) return { error: validationError };
+    }
     const updated = await db.lock.update({
       where: { id },
       data: { status: newStatus },
     });
-    await syncLocksValidationConfig(admin, session.shop);
+    if (!(await syncStatusChange(lock.status))) {
+      return { error: "Could not update checkout protection. The previous status was restored." };
+    }
     return { success: true, lock: updated };
   }
 
@@ -136,16 +187,22 @@ export async function action({ request, params }) {
       where: { id },
       data: { status: "inactive" },
     });
-    await syncLocksValidationConfig(admin, session.shop);
+    if (!(await syncStatusChange(lock.status))) {
+      return { error: "Could not update checkout protection. The previous status was restored." };
+    }
     return { success: true, lock: updated };
   }
 
   if (actionType === "activate") {
+    const validationError = validateExistingLockForActivation();
+    if (validationError) return { error: validationError };
     const updated = await db.lock.update({
       where: { id },
       data: { status: "active" },
     });
-    await syncLocksValidationConfig(admin, session.shop);
+    if (!(await syncStatusChange(lock.status))) {
+      return { error: "Could not update checkout protection. The previous status was restored." };
+    }
     return { success: true, lock: updated };
   }
 
@@ -160,55 +217,68 @@ export async function action({ request, params }) {
   if (actionType === "updateLock") {
     const name = formData.get("name") || lock.name;
     const description = formData.get("description") || lock.description;
-    const protectionType = formData.get("protectionType") || lock.protectionType;
     const scope = formData.get("scope") || lock.scope;
     const accessType = formData.get("accessType") || lock.accessType;
-    const accessTag = formData.get("accessTag") || "";
-    const unauthorizedExperience = formData.get("unauthorizedExperience") || lock.unauthorizedExperience;
-    const unauthorizedMessage = formData.get("unauthorizedMessage") || lock.unauthorizedMessage;
-    const allowPreviewForOwner = formData.get("allowPreviewForOwner") === "true";
+    const accessTag = String(formData.get("accessTag") || "").trim();
     const evaluationPriority = formData.get("evaluationPriority") || lock.evaluationPriority;
-    const selectedProductIds = formData.get("selectedProductIds") 
-      ? JSON.parse(formData.get("selectedProductIds")) 
-      : null;
-
-    // Update Lock in DB
-    const updated = await db.lock.update({
-      where: { id },
-      data: {
-        name,
-        description,
-        protectionType,
-        scope,
-        accessType,
-        accessData: accessType === "customer_tag" ? { tag: accessTag } : {},
-        unauthorizedExperience,
-        unauthorizedMessage,
-        allowPreviewForOwner,
-        evaluationPriority,
-      },
-    });
-
-    // Handle scope selection sync
-    if (scope === "selected" && selectedProductIds) {
-      await db.lockProduct.deleteMany({
-        where: { lockId: id },
-      });
-      if (selectedProductIds.length > 0) {
-        await db.lockProduct.createMany({
-          data: selectedProductIds.map((productId) => ({
-            lockId: id,
-            productId,
-          })),
-        });
+    const customMessage = formData.get("customMessage") || lock.customMessage;
+    let selectedProductIds = null;
+    if (formData.get("selectedProductIds")) {
+      try {
+        const parsedProductIds = JSON.parse(formData.get("selectedProductIds"));
+        if (!Array.isArray(parsedProductIds)) {
+          return { error: "Invalid protected products." };
+        }
+        selectedProductIds = [...new Set(parsedProductIds.map((productId) => String(productId).trim()))];
+      } catch {
+        return { error: "Invalid protected products." };
       }
-    } else if (scope === "all") {
-      await db.lockProduct.deleteMany({
-        where: { lockId: id },
-      });
     }
 
-    await syncLocksValidationConfig(admin, session.shop);
+    const validationError = validateLockInput({
+      scope,
+      accessType,
+      selectedProductIds: scope === "selected" ? selectedProductIds : [],
+      requiredTag: accessTag,
+    });
+    if (validationError) return { error: validationError };
+
+    // Apply the lock fields and its product relation as one database change.
+    const updated = await db.$transaction(async (tx) => {
+      const updatedLock = await tx.lock.update({
+        where: { id },
+        data: {
+          name,
+          description,
+          scope,
+          accessType,
+          accessData: accessType === "customer_tag" ? { tag: accessTag } : {},
+          evaluationPriority,
+          customMessage,
+        },
+      });
+
+      if (scope === "selected" && selectedProductIds) {
+        await tx.lockProduct.deleteMany({ where: { lockId: id } });
+        await tx.lockProduct.createMany({
+          data: selectedProductIds.map((productId) => ({ lockId: id, productId })),
+        });
+      } else if (scope === "all") {
+        await tx.lockProduct.deleteMany({ where: { lockId: id } });
+      }
+
+      return updatedLock;
+    });
+
+    const syncResult = await syncLocksValidationConfig(admin, session.shop);
+    if (!syncResult.success) {
+      // Keep the database and Shopify's enforcement policy aligned. In
+      // particular, a failed update must not leave newly protected products
+      // unprotected at checkout.
+      await restoreLockSnapshot();
+      await syncLocksValidationConfig(admin, session.shop);
+      return { error: "Could not update checkout protection. The previous rule was restored." };
+    }
     return { success: true, lock: updated };
   }
 
@@ -246,13 +316,6 @@ const UserIcon = () => (
   </svg>
 );
 
-const TagIcon = () => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z" />
-    <line x1="7" y1="7" x2="7.01" y2="7" />
-  </svg>
-);
-
 const GlobeIcon = () => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
     <circle cx="12" cy="12" r="10" />
@@ -270,24 +333,10 @@ const PeopleIcon = () => (
   </svg>
 );
 
-const EyeOffIcon = () => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
-    <line x1="1" y1="1" x2="23" y2="23" />
-  </svg>
-);
-
 const SettingsIcon = () => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
     <circle cx="12" cy="12" r="3" />
     <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
-  </svg>
-);
-
-const LockIcon = () => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className={styles.restrictedIcon}>
-    <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
-    <path d="M7 11V7a5 5 0 0 1 10 0v4" />
   </svg>
 );
 
@@ -299,24 +348,16 @@ const InfoCircleIcon = () => (
   </svg>
 );
 
-const ShirtIcon = () => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M20.38 3.46L16 6.09V4a2 2 0 0 0-2-2H10a2 2 0 0 0-2 2v2.09L3.62 3.46a2 2 0 0 0-2.38.38l-1 1a2 2 0 0 0 .38 2.38L4 9.09V20a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9.09l3.38-2.87a2 2 0 0 0 .38-2.38l-1-1a2 2 0 0 0-2.38-.38z" />
-  </svg>
-);
-
-const ExtLinkIcon = () => (
-  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
-    <polyline points="15 3 21 3 21 9" />
-    <line x1="10" y1="14" x2="21" y2="3" />
-  </svg>
-);
-
 const CloseIcon = () => (
   <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
     <line x1="18" y1="6" x2="6" y2="18" />
     <line x1="6" y1="6" x2="18" y2="18" />
+  </svg>
+);
+
+const ChatIcon = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
   </svg>
 );
 
@@ -338,6 +379,8 @@ function formatDate(dateString) {
 
 export default function LockDetailPage() {
   const loaderData = useLoaderData();
+  const actionData = useActionData();
+  const navigation = useNavigation();
   const initialLock = loaderData.lock;
   const [lock, setLock] = useState(initialLock);
   const navigate = useNavigate();
@@ -351,18 +394,15 @@ export default function LockDetailPage() {
 
   // Edit pop-up Modal local states
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
-  const [activeEditSection, setActiveEditSection] = useState("name"); // "name" | "protectionType" | "scope" | "access" | "experience" | "settings"
+  const [activeEditSection, setActiveEditSection] = useState("name"); // "name" | "scope" | "access" | "settings" | "message"
 
   const [editLockName, setEditLockName] = useState("");
   const [editLockDesc, setEditLockDesc] = useState("");
-  const [editProtectionType, setEditProtectionType] = useState("price");
   const [editScope, setEditScope] = useState("all");
   const [editAccessType, setEditAccessType] = useState("customer_tag");
   const [editAccessTag, setEditAccessTag] = useState("");
-  const [editExperience, setEditExperience] = useState("Replace price with text");
-  const [editMessage, setEditMessage] = useState("");
-  const [editAllowPreview, setEditAllowPreview] = useState(true);
   const [editPriority, setEditPriority] = useState("Medium");
+  const [editCustomMessage, setEditCustomMessage] = useState("");
   const [editSelectedProductIds, setEditSelectedProductIds] = useState([]);
 
   // Product selector modal state
@@ -372,39 +412,37 @@ export default function LockDetailPage() {
   const [isDeactivateModalOpen, setIsDeactivateModalOpen] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const currentPage = parseInt(searchParams.get("page") || "1", 10);
-  const isLoadingProducts = navigate.state === "loading";
+  const isLoadingProducts = navigation.state === "loading";
+  const isSubmitting = navigation.state === "submitting";
 
   const handleOpenEdit = (section) => {
     setActiveEditSection(section);
     setEditLockName(lock.name || "");
     setEditLockDesc(lock.description || "");
-    setEditProtectionType(lock.protectionType || "price");
     setEditScope(lock.scope || "all");
     setEditAccessType(lock.accessType || "customer_tag");
     setEditAccessTag(lock.accessData?.tag || "wholesale");
-    setEditExperience(lock.unauthorizedExperience || "Replace price with text");
-    setEditMessage(lock.unauthorizedMessage || "Login to view price");
-    setEditAllowPreview(lock.allowPreviewForOwner !== false);
     setEditPriority(lock.evaluationPriority || "Medium");
+    setEditCustomMessage(
+      lock.customMessage || "Please log in with an authorized account to purchase this product."
+    );
     setEditSelectedProductIds(lock.lockedProducts?.map(lp => lp.productId) || []);
     setIsEditModalOpen(true);
   };
 
   const handleSaveEdit = (e) => {
     e.preventDefault();
+    if (isSubmitting) return;
     submit(
       {
         actionType: "updateLock",
         name: editLockName,
         description: editLockDesc,
-        protectionType: editProtectionType,
         scope: editScope,
         accessType: editAccessType,
         accessTag: editAccessTag,
-        unauthorizedExperience: editExperience,
-        unauthorizedMessage: editMessage,
-        allowPreviewForOwner: String(editAllowPreview),
         evaluationPriority: editPriority,
+        customMessage: editCustomMessage,
         selectedProductIds: JSON.stringify(editSelectedProductIds),
       },
       { method: "post" }
@@ -413,31 +451,19 @@ export default function LockDetailPage() {
   };
 
   const handleToggleStatus = () => {
+    if (isSubmitting) return;
     submit({ actionType: "toggleStatus" }, { method: "post" });
-    setLock(prev => ({
-      ...prev,
-      status: prev.status === "active" ? "inactive" : "active",
-      updatedAt: new Date().toISOString()
-    }));
   };
 
   const handleDeactivate = () => {
+    if (isSubmitting) return;
     submit({ actionType: "deactivate" }, { method: "post" });
-    setLock(prev => ({
-      ...prev,
-      status: "inactive",
-      updatedAt: new Date().toISOString()
-    }));
     setIsDeactivateModalOpen(false);
   };
 
   const handleActivate = () => {
+    if (isSubmitting) return;
     submit({ actionType: "activate" }, { method: "post" });
-    setLock(prev => ({
-      ...prev,
-      status: "active",
-      updatedAt: new Date().toISOString()
-    }));
   };
 
   const handleDelete = () => {
@@ -494,11 +520,6 @@ export default function LockDetailPage() {
           title: "Edit lock name and description",
           desc: "Change how your lock is named and described to your team."
         };
-      case "protectionType":
-        return {
-          title: "Edit what it protects",
-          desc: "Choose what content this lock will hide from unauthorized visitors."
-        };
       case "scope":
         return {
           title: "Edit scope",
@@ -507,17 +528,17 @@ export default function LockDetailPage() {
       case "access":
         return {
           title: "Edit access control",
-          desc: "Select who can view the protected content on your store."
-        };
-      case "experience":
-        return {
-          title: "Edit restricted experience",
-          desc: "Configure what unauthorized visitors see when content is hidden."
+          desc: "Select who is authorized to checkout and purchase locked products."
         };
       case "settings":
         return {
-          title: "Edit additional settings",
-          desc: "Configure previews and lock evaluation priority."
+          title: "Edit evaluation priority",
+          desc: "Configure lock evaluation priority during checkout validation."
+        };
+      case "message":
+        return {
+          title: "Edit checkout message",
+          desc: "Customize the message and button shown to unauthorized visitors in place of checkout buttons."
         };
       default:
         return { title: "Edit information", desc: "" };
@@ -568,28 +589,18 @@ export default function LockDetailPage() {
       </header>
 
       {/* Main Content Layout Grid */}
+      {actionData?.error && (
+        <div className={styles.actionError} role="alert">
+          {actionData.error}
+        </div>
+      )}
+
       <main className={styles.layoutGrid}>
         {/* Left Column: Lock settings info */}
         <section className={styles.mainColumn}>
           <div className={styles.card}>
             <div className={styles.detailsList}>
-              {/* 1. What it protects */}
-              <div className={styles.detailItem}>
-                <div className={styles.detailIconWrapper}>
-                  <TagIcon />
-                </div>
-                <div className={styles.detailContent}>
-                  <h3 className={styles.detailLabel}>What it protects</h3>
-                  <p className={styles.detailValue}>
-                    {lock.protectionType === "price" ? "Hide Price" : "Hide Product & Content"}
-                  </p>
-                </div>
-                <div className={styles.detailActions}>
-                  <button className={styles.btnEdit} onClick={() => handleOpenEdit("protectionType")}>Edit</button>
-                </div>
-              </div>
-
-              {/* 2. Scope */}
+              {/* 1. Scope */}
               <div className={styles.detailItem}>
                 <div className={styles.detailIconWrapper}>
                   <GlobeIcon />
@@ -609,13 +620,13 @@ export default function LockDetailPage() {
                 </div>
               </div>
 
-              {/* 3. Access */}
+              {/* 2. Access */}
               <div className={styles.detailItem}>
                 <div className={styles.detailIconWrapper}>
                   <PeopleIcon />
                 </div>
                 <div className={styles.detailContent}>
-                  <h3 className={styles.detailLabel}>Access (who gets access)</h3>
+                  <h3 className={styles.detailLabel}>Who can checkout</h3>
                   <div className={styles.detailValue}>
                     <ul>
                       <li>Customer is logged in</li>
@@ -630,56 +641,43 @@ export default function LockDetailPage() {
                 </div>
               </div>
 
-              {/* 4. Restricted experience */}
-              <div className={styles.detailItem}>
-                <div className={styles.detailIconWrapper}>
-                  <EyeOffIcon />
-                </div>
-                <div className={styles.detailContent}>
-                  <h3 className={styles.detailLabel}>Restricted experience (for unauthorized visitors)</h3>
-                  <div className={styles.detailValue}>
-                    <p>{lock.unauthorizedExperience}</p>
-                    {lock.unauthorizedExperience === "Replace price with text" && lock.unauthorizedMessage && (
-                      <p style={{ marginTop: "4px" }}>
-                        <strong>Message:</strong> &quot;{lock.unauthorizedMessage}&quot;
-                      </p>
-                    )}
-                  </div>
-                  
-                  {/* Call-to-action */}
-                  <div className={styles.ctaBox}>
-                    <span className={styles.ctaText}>
-                      Call-to-action: Go to: Login page (opens in same tab)
-                    </span>
-                    <button className={styles.ctaLinkBtn} aria-label="Open Link" onClick={() => alert("CTA links to login page.")}>
-                      <ExtLinkIcon />
-                    </button>
-                  </div>
-                </div>
-                <div className={styles.detailActions}>
-                  <button className={styles.btnEdit} onClick={() => handleOpenEdit("experience")}>Edit</button>
-                </div>
-              </div>
-
-              {/* 5. Additional Settings */}
+              {/* 3. Enforcement Settings */}
               <div className={styles.detailItem}>
                 <div className={styles.detailIconWrapper}>
                   <SettingsIcon />
                 </div>
                 <div className={styles.detailContent}>
-                  <h3 className={styles.detailLabel}>Additional settings</h3>
+                  <h3 className={styles.detailLabel}>Enforcement settings</h3>
                   <div className={styles.detailValue}>
                     <ul>
-                      {lock.allowPreviewForOwner && (
-                        <li>Allow preview for store owner and staff</li>
-                      )}
                       <li>Lock evaluation priority: {lock.evaluationPriority || "Medium"}</li>
-                      <li>This lock is evaluated based on its priority.</li>
+                      <li>Checkout rules evaluate based on this priority.</li>
                     </ul>
                   </div>
                 </div>
                 <div className={styles.detailActions}>
                   <button className={styles.btnEdit} onClick={() => handleOpenEdit("settings")}>Edit</button>
+                </div>
+              </div>
+
+              {/* 4. Checkout Message */}
+              <div className={styles.detailItem}>
+                <div className={styles.detailIconWrapper}>
+                  <ChatIcon />
+                </div>
+                <div className={styles.detailContent}>
+                  <h3 className={styles.detailLabel}>Checkout button message</h3>
+                  <div className={styles.detailValue}>
+                    <p style={{ margin: "0 0 6px 0" }}>
+                      {lock.customMessage || "Please log in with an authorized account to purchase this product."}
+                    </p>
+                    <span style={{ fontSize: "12px", color: "#6d7175" }}>
+                      Replaces checkout & buy buttons for unauthorized visitors on storefront.
+                    </span>
+                  </div>
+                </div>
+                <div className={styles.detailActions}>
+                  <button className={styles.btnEdit} onClick={() => handleOpenEdit("message")}>Edit</button>
                 </div>
               </div>
             </div>
@@ -696,7 +694,7 @@ export default function LockDetailPage() {
                   <h3 className={styles.statusCardTitle}>Lock status</h3>
                   <p className={styles.statusCardDesc}>
                     {lock.status === "active"
-                      ? "This lock is active and protecting your store."
+                      ? "This lock is active and enforcing checkout rules."
                       : "This lock is not active and is currently a draft."}
                   </p>
                 </div>
@@ -704,52 +702,13 @@ export default function LockDetailPage() {
                   id="lock-status-toggle"
                   checked={lock.status === "active"}
                   onChange={handleToggleStatus}
+                  disabled={isSubmitting}
                 />
               </div>
             </div>
           </div>
 
-          {/* B. Preview card */}
-          <div className={styles.card}>
-            <div className={styles.cardHeader}>
-              <h3 className={styles.cardTitle}>Preview (unauthorized visitor view)</h3>
-              <a href="#preview" onClick={(e) => { e.preventDefault(); alert("Opening storefront preview..."); }} className={styles.cardLink}>
-                Open preview
-              </a>
-            </div>
-            <div className={styles.cardBody}>
-              <div className={styles.previewWidget}>
-                <div className={styles.previewPlaceholder}>
-                  <div className={styles.previewProductSkeleton}>
-                    <div className={styles.previewImgSkeleton}>
-                      <ShirtIcon />
-                    </div>
-                    <div className={styles.previewTextSkeleton}>
-                      <div className={`${styles.skeletonLine} ${styles.medium}`}></div>
-                      <div className={`${styles.skeletonLine} ${styles.short}`}></div>
-                      {lock.protectionType === "price" && (
-                        <div className={styles.previewPriceSkeleton}>$••••</div>
-                      )}
-                    </div>
-                  </div>
-                  
-                  <div className={styles.restrictedNotice}>
-                    <LockIcon />
-                    <div className={styles.restrictedContent}>
-                      <h4 className={styles.restrictedTitle}>This content is restricted.</h4>
-                      <p className={styles.restrictedText}>
-                        {lock.protectionType === "price" && lock.unauthorizedExperience === "Replace price with text"
-                          ? lock.unauthorizedMessage
-                          : "Please log in with an authorized account to view this content."}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* C. Lock activity card */}
+          {/* B. Lock activity card */}
           <div className={styles.card}>
             <div className={styles.cardHeader}>
               <h3 className={styles.cardTitle}>Lock activity</h3>
@@ -777,7 +736,7 @@ export default function LockDetailPage() {
               </div>
               <div className={styles.activityNotice}>
                 <InfoCircleIcon />
-                <span>Analytics will appear here once this lock starts receiving traffic.</span>
+                <span>Analytics will appear here once checkout validation activity occurs.</span>
               </div>
             </div>
           </div>
@@ -788,20 +747,20 @@ export default function LockDetailPage() {
       <footer className={styles.footerSection}>
         <p className={styles.footerLeftText}>
           {lock.status === "active"
-            ? "Deactivating will stop this lock from protecting your store."
-            : "Activate this lock to start protecting your store."}
+            ? "Deactivating will stop this lock from blocking checkout."
+            : "Activate this lock to start enforcing checkout protection."}
         </p>
         <div className={styles.footerButtons}>
           {lock.status === "active" ? (
-            <button className={styles.btnDanger} onClick={() => setIsDeactivateModalOpen(true)}>
+            <button className={styles.btnDanger} onClick={() => setIsDeactivateModalOpen(true)} disabled={isSubmitting}>
               Deactivate lock
             </button>
           ) : (
-            <Button variant="primary" onClick={handleActivate}>
+            <Button variant="primary" onClick={handleActivate} disabled={isSubmitting}>
               Activate lock
             </Button>
           )}
-          <button className={styles.btnDanger} onClick={() => setIsDeleteModalOpen(true)}>
+          <button className={styles.btnDanger} onClick={() => setIsDeleteModalOpen(true)} disabled={isSubmitting}>
             Delete lock
           </button>
         </div>
@@ -835,7 +794,7 @@ export default function LockDetailPage() {
                         id="lock-name-field"
                         value={editLockName}
                         onChange={(e) => setEditLockName(e.target.value)}
-                        placeholder="Wholesale Price Lock"
+                        placeholder="Wholesale Purchase Lock"
                         required
                       />
                     </div>
@@ -847,25 +806,10 @@ export default function LockDetailPage() {
                         id="lock-desc-field"
                         value={editLockDesc}
                         onChange={(e) => setEditLockDesc(e.target.value)}
-                        placeholder="e.g. Hide prices for wholesale visitors only"
+                        placeholder="e.g. Block checkout for non-wholesale visitors"
                       />
                     </div>
                   </>
-                )}
-
-                {activeEditSection === "protectionType" && (
-                  <div className={styles.formGroup}>
-                    <label className={styles.formLabel} htmlFor="protection-type-field">What it protects</label>
-                    <select
-                      className={styles.formSelect}
-                      id="protection-type-field"
-                      value={editProtectionType}
-                      onChange={(e) => setEditProtectionType(e.target.value)}
-                    >
-                      <option value="price">Hide Price</option>
-                      <option value="product">Hide Product & Content</option>
-                    </select>
-                  </div>
                 )}
 
                 {activeEditSection === "scope" && (
@@ -905,7 +849,7 @@ export default function LockDetailPage() {
                 {activeEditSection === "access" && (
                   <>
                     <div className={styles.formGroup}>
-                      <label className={styles.formLabel} htmlFor="access-type-field">Who gets access</label>
+                      <label className={styles.formLabel} htmlFor="access-type-field">Who can checkout</label>
                       <select
                         className={styles.formSelect}
                         id="access-type-field"
@@ -934,67 +878,39 @@ export default function LockDetailPage() {
                   </>
                 )}
 
-                {activeEditSection === "experience" && (
-                  <>
-                    <div className={styles.formGroup}>
-                      <label className={styles.formLabel} htmlFor="experience-field">Restricted experience</label>
-                      <select
-                        className={styles.formSelect}
-                        id="experience-field"
-                        value={editExperience}
-                        onChange={(e) => setEditExperience(e.target.value)}
-                      >
-                        <option value="Replace price with text">Replace price with text</option>
-                        <option value="Hide price">Hide price</option>
-                      </select>
-                    </div>
-                    
-                    {editExperience === "Replace price with text" && (
-                      <div className={styles.formGroup}>
-                        <label className={styles.formLabel} htmlFor="experience-message-field">Message</label>
-                        <input
-                          className={styles.formInput}
-                          type="text"
-                          id="experience-message-field"
-                          value={editMessage}
-                          onChange={(e) => setEditMessage(e.target.value)}
-                          placeholder="e.g. Login to view price"
-                          required
-                        />
-                      </div>
-                    )}
-                  </>
+                {activeEditSection === "settings" && (
+                  <div className={styles.formGroup}>
+                    <label className={styles.formLabel} htmlFor="priority-field">Lock evaluation priority</label>
+                    <select
+                      className={styles.formSelect}
+                      id="priority-field"
+                      value={editPriority}
+                      onChange={(e) => setEditPriority(e.target.value)}
+                    >
+                      <option value="High">High</option>
+                      <option value="Medium">Medium</option>
+                      <option value="Low">Low</option>
+                    </select>
+                  </div>
                 )}
 
-                {activeEditSection === "settings" && (
-                  <>
-                    <div className={styles.formCheckboxGroup}>
-                      <input
-                        className={styles.formCheckbox}
-                        type="checkbox"
-                        id="allow-preview-field"
-                        checked={editAllowPreview}
-                        onChange={(e) => setEditAllowPreview(e.target.checked)}
-                      />
-                      <label className={styles.formCheckboxLabel} htmlFor="allow-preview-field">
-                        Allow preview for store owner and staff
-                      </label>
-                    </div>
-                    
-                    <div className={styles.formGroup}>
-                      <label className={styles.formLabel} htmlFor="priority-field">Lock evaluation priority</label>
-                      <select
-                        className={styles.formSelect}
-                        id="priority-field"
-                        value={editPriority}
-                        onChange={(e) => setEditPriority(e.target.value)}
-                      >
-                        <option value="High">High</option>
-                        <option value="Medium">Medium</option>
-                        <option value="Low">Low</option>
-                      </select>
-                    </div>
-                  </>
+                {activeEditSection === "message" && (
+                  <div className={styles.formGroup}>
+                    <label className={styles.formLabel} htmlFor="custom-message-field">Checkout button message</label>
+                    <input
+                      className={styles.formInput}
+                      type="text"
+                      id="custom-message-field"
+                      value={editCustomMessage}
+                      onChange={(e) => setEditCustomMessage(e.target.value)}
+                      placeholder="Please log in with an authorized account to purchase this product."
+                      maxLength={150}
+                      required
+                    />
+                    <span style={{ display: "block", fontSize: "12px", color: "#6d7175", marginTop: "4px" }}>
+                      {editCustomMessage.length}/150 characters
+                    </span>
+                  </div>
                 )}
               </div>
               

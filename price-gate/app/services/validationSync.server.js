@@ -5,6 +5,12 @@ const VALIDATION_TITLE = "Price Gate purchase protection";
 const LOCKS_CONFIG_NAMESPACE = "$app:price-gate";
 const LOCKS_CONFIG_KEY = "locks_config";
 
+function graphqlErrorMessages(payload) {
+  return (payload?.errors || [])
+    .map((error) => error?.message)
+    .filter(Boolean);
+}
+
 /**
  * Synchronizes active Price Gate locks and global app status
  * into an app-reserved JSON metafield on an enabled Shopify Validation object.
@@ -14,7 +20,7 @@ const LOCKS_CONFIG_KEY = "locks_config";
  * @param {object} admin - Authenticated Shopify GraphQL admin client
  * @param {string} shopDomain - Shopify shop domain (e.g., store.myshopify.com)
  */
-export async function syncLocksValidationConfig(admin, shopDomain) {
+export async function syncLocksValidationConfig(admin, shopDomain, options = {}) {
   if (!admin || !shopDomain) {
     console.warn("syncLocksValidationConfig: missing admin client or shop domain");
     return { success: false, error: "Missing admin client or shop domain" };
@@ -45,11 +51,28 @@ export async function syncLocksValidationConfig(admin, shopDomain) {
     });
 
     if (!settings) {
+      let shopRecord = await prisma.shop.findFirst({
+        where: {
+          OR: [
+            { id: cleanShop },
+            { domain: cleanShop },
+          ],
+        },
+      });
+
+      if (!shopRecord) {
+        shopRecord = await prisma.shop.create({
+          data: {
+            id: cleanShop,
+            domain: cleanShop,
+          },
+        });
+      }
+
       settings = await prisma.appSettings.create({
         data: {
-          shopId: cleanShop,
+          shopId: shopRecord.id,
           appEnabled: true,
-          defaultMessage: "Login to view price",
           loggingEnabled: false,
         },
       });
@@ -99,6 +122,9 @@ export async function syncLocksValidationConfig(admin, shopDomain) {
         typeof lock.accessData === "object"
           ? lock.accessData.tag
           : null,
+      customMessage:
+        lock.customMessage ||
+        "Log in with an approved account to purchase protected products.",
       productIds:
         lock.scope === "selected"
           ? lock.lockedProducts.map((lp) => {
@@ -149,12 +175,17 @@ export async function syncLocksValidationConfig(admin, shopDomain) {
         }
       );
       const createJson = await createResponse.json();
+      const createGraphqlErrors = graphqlErrorMessages(createJson);
       const createErrors = createJson.data?.validationCreate?.userErrors || [];
       validationId = createJson.data?.validationCreate?.validation?.id;
 
-      if (createErrors.length > 0 || !validationId) {
-        console.error("syncLocksValidationConfig: validationCreate failed", createErrors);
-        return { success: false, errors: createErrors.length ? createErrors : ["Validation ID not returned"] };
+      if (createGraphqlErrors.length > 0 || createErrors.length > 0 || !validationId) {
+        const errors = [
+          ...createGraphqlErrors,
+          ...createErrors.map((error) => error.message).filter(Boolean),
+        ];
+        console.error("syncLocksValidationConfig: validationCreate failed", errors);
+        return { success: false, errors: errors.length ? errors : ["Validation ID not returned"] };
       }
 
       settings = await prisma.appSettings.update({
@@ -163,8 +194,37 @@ export async function syncLocksValidationConfig(admin, shopDomain) {
       });
     }
 
-    // 6. Update the configuration on the Validation object, which is the
-    // function owner's declared input-variable source.
+    // 6. Update configuration on both the Validation object and the Shop object
+    // Setting it on the Shop allows Liquid templates to render server-side instantly with 0ms flicker.
+    let shopGid = null;
+    try {
+      const shopRes = await admin.graphql(`query GetShopGid { shop { id } }`);
+      const shopData = await shopRes.json();
+      shopGid = shopData?.data?.shop?.id || null;
+    } catch (e) {
+      console.warn("syncLocksValidationConfig: Failed to query shop GID:", e);
+    }
+
+    const metafieldsToSet = [
+      {
+        ownerId: validationId,
+        namespace: LOCKS_CONFIG_NAMESPACE,
+        key: LOCKS_CONFIG_KEY,
+        type: "json",
+        value: JSON.stringify(configPayload),
+      },
+    ];
+
+    if (shopGid) {
+      metafieldsToSet.push({
+        ownerId: shopGid,
+        namespace: LOCKS_CONFIG_NAMESPACE,
+        key: LOCKS_CONFIG_KEY,
+        type: "json",
+        value: JSON.stringify(configPayload),
+      });
+    }
+
     const metafieldResponse = await admin.graphql(
       `
         mutation SetLocksConfig($metafields: [MetafieldsSetInput!]!) {
@@ -183,28 +243,46 @@ export async function syncLocksValidationConfig(admin, shopDomain) {
       `,
       {
         variables: {
-          metafields: [
-            {
-              ownerId: validationId,
-              namespace: LOCKS_CONFIG_NAMESPACE,
-              key: LOCKS_CONFIG_KEY,
-              type: "json",
-              value: JSON.stringify(configPayload),
-            },
-          ],
+          metafields: metafieldsToSet,
         },
       }
     );
 
     const metafieldJson = await metafieldResponse.json();
+    const metafieldGraphqlErrors = graphqlErrorMessages(metafieldJson);
     const userErrors = metafieldJson.data?.metafieldsSet?.userErrors || [];
 
-    if (userErrors.length > 0) {
+    if (metafieldGraphqlErrors.length > 0 || userErrors.length > 0) {
+      const errors = [
+        ...metafieldGraphqlErrors,
+        ...userErrors.map((error) => error.message).filter(Boolean),
+      ];
+
+      // A validation can disappear after an app-version change or a manual
+      // deletion in Shopify. The stored ID is then stale; clear it and create
+      // a fresh validation exactly once rather than leaving all new locks
+      // impossible to activate.
+      const hasMissingOwner = errors.some((message) =>
+        /owner does not exist/i.test(String(message))
+      );
+      if (hasMissingOwner && settings.validationId && !options.retriedStaleValidation) {
+        console.warn(
+          "syncLocksValidationConfig: stale validation ID; recreating validation"
+        );
+        await prisma.appSettings.update({
+          where: { id: settings.id },
+          data: { validationId: null },
+        });
+        return syncLocksValidationConfig(admin, cleanShop, {
+          retriedStaleValidation: true,
+        });
+      }
+
       console.error(
         "syncLocksValidationConfig: GraphQL metafield userErrors:",
-        userErrors
+        errors
       );
-      return { success: false, errors: userErrors };
+      return { success: false, errors };
     }
 
     return { success: true, payload: configPayload };

@@ -3,6 +3,7 @@ import { useNavigate, useLoaderData, useFetcher } from "react-router";
 import { authenticate } from "../shopify.server";
 import db from "../db.server";
 import { syncLocksValidationConfig } from "../services/validationSync.server";
+import { validateLockInput } from "../services/lockInputValidation.server";
 import Button from "../components/Button/Button";
 import InfoBanner from "../components/InfoBanner/InfoBanner";
 import TabNav from "../components/TabNav/TabNav";
@@ -51,7 +52,6 @@ export const loader = async ({ request }) => {
       id: lock.id,
       name: lock.name,
       description: lock.description,
-      protectionType: lock.protectionType,
       scope: lock.scope,
       scopeData: lock.scope === "selected" ? { selectedCount: lock.lockedProducts.length } : null,
       accessType: lock.accessType,
@@ -62,7 +62,7 @@ export const loader = async ({ request }) => {
   };
 };
 
-// Action to handle deactivation and deletion of locks
+// Action to handle activation, deactivation and deletion of locks
 export const action = async ({ request }) => {
   const { session, admin } = await authenticate.admin(request);
   const shopId = session.shop;
@@ -73,7 +73,17 @@ export const action = async ({ request }) => {
 
   // Verify the lock belongs to the shop
   const lock = await db.lock.findFirst({
-    where: { id: lockId, shopId },
+    where: {
+      id: lockId,
+      OR: [
+        { shopId },
+        { shop: { domain: shopId } },
+        { shop: { id: shopId } },
+      ],
+    },
+    include: {
+      lockedProducts: true,
+    },
   });
 
   if (!lock) {
@@ -85,14 +95,35 @@ export const action = async ({ request }) => {
       where: { id: lockId },
       data: { status: "inactive" },
     });
+  } else if (actionType === "activate") {
+    const validationError = validateLockInput({
+      scope: lock.scope,
+      accessType: lock.accessType,
+      selectedProductIds: lock.lockedProducts.map(({ productId }) => productId),
+      requiredTag: lock.accessData?.tag,
+    });
+    if (validationError) return { error: validationError };
+
+    await db.lock.update({
+      where: { id: lockId },
+      data: { status: "active" },
+    });
   } else if (actionType === "delete") {
     await db.lock.delete({
       where: { id: lockId },
     });
   }
 
-  // Synchronize active locks with Shopify Cart Validation Function
-  await syncLocksValidationConfig(admin, shopId);
+  // Synchronize active locks with Shopify Cart Validation Function. Do not
+  // report a successful status change if Shopify rejected the new policy.
+  const syncResult = await syncLocksValidationConfig(admin, shopId);
+  if (!syncResult.success) {
+    if (actionType === "deactivate" || actionType === "activate") {
+      await db.lock.update({ where: { id: lockId }, data: { status: lock.status } });
+      await syncLocksValidationConfig(admin, shopId);
+    }
+    return { error: "Could not update checkout protection. The previous lock state was restored." };
+  }
 
   return { success: true };
 };
@@ -139,6 +170,11 @@ export default function ManageLocksPage() {
   const handleAction = (actionType, id) => {
     if (actionType === "edit") {
       navigate(`/app/lock/${id}`);
+    } else if (actionType === "activate") {
+      fetcher.submit(
+        { actionType: "activate", lockId: id },
+        { method: "post" }
+      );
     } else if (actionType === "deactivate") {
       const lockToDeactivate = locks.find((l) => l.id === id);
       if (lockToDeactivate) {
@@ -196,7 +232,7 @@ export default function ManageLocksPage() {
         <div className={styles.headerLeft}>
           <h1 className={styles.pageTitle}>Locks</h1>
           <p className={styles.pageSubtitle}>
-            Manage all your price and product locks in one place.
+            Manage all your checkout validation rules in one place.
           </p>
         </div>
         <div className={styles.headerRight}>
@@ -301,8 +337,8 @@ export default function ManageLocksPage() {
         {/* Info Banner at bottom */}
         <div className={styles.bannerContainer}>
           <InfoBanner
-            title="About locks"
-            message="Locks control who can see your store's prices or products based on rules you set."
+            title="About checkout validation"
+            message="Locks enforce checkout rules to ensure only authorized customers can purchase locked products."
             linkText="Learn more about locks"
             linkHref="#learn-more"
           />

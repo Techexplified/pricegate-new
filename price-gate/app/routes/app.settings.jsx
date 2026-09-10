@@ -50,7 +50,6 @@ export const loader = async ({ request }) => {
       data: {
         shopId,
         appEnabled: true,
-        defaultMessage: "Login to view price",
         loggingEnabled: false,
       },
     });
@@ -58,7 +57,6 @@ export const loader = async ({ request }) => {
 
   return {
     appEnabled: settings.appEnabled,
-    defaultMessage: settings.defaultMessage,
     loggingEnabled: settings.loggingEnabled,
   };
 };
@@ -88,13 +86,11 @@ export const action = async ({ request }) => {
     where: { shopId },
     update: {
       appEnabled: data.appEnabled !== undefined ? Boolean(data.appEnabled) : true,
-      defaultMessage: data.defaultMessage || "Login to view price",
       loggingEnabled: Boolean(data.loggingEnabled),
     },
     create: {
       shopId,
       appEnabled: data.appEnabled !== undefined ? Boolean(data.appEnabled) : true,
-      defaultMessage: data.defaultMessage || "Login to view price",
       loggingEnabled: Boolean(data.loggingEnabled),
     },
   });
@@ -111,7 +107,6 @@ export default function SettingsPage() {
   const submit = useSubmit();
 
   const [appEnabled, setAppEnabled] = useState(loaderData?.appEnabled ?? true);
-  const [defaultMessage, setDefaultMessage] = useState(loaderData?.defaultMessage ?? "Login to view price");
   const [loggingEnabled, setLoggingEnabled] = useState(loaderData?.loggingEnabled ?? false);
   const [deleteAllDataModal, setDeleteAllDataModal] = useState(false);
   const [hasChanges, setHasChanges] = useState(false);
@@ -119,7 +114,6 @@ export default function SettingsPage() {
   useEffect(() => {
     if (loaderData) {
       setAppEnabled(loaderData.appEnabled ?? true);
-      setDefaultMessage(loaderData.defaultMessage ?? "Login to view price");
       setLoggingEnabled(loaderData.loggingEnabled ?? false);
     }
   }, [loaderData]);
@@ -127,14 +121,6 @@ export default function SettingsPage() {
   const handleToggleAppEnabled = (checked) => {
     setAppEnabled(checked);
     setHasChanges(true);
-  };
-
-  const handleMessageChange = (e) => {
-    const value = e.target.value;
-    if (value.length <= 60) {
-      setDefaultMessage(value);
-      setHasChanges(true);
-    }
   };
 
   const handleToggleLogging = (checked) => {
@@ -146,7 +132,6 @@ export default function SettingsPage() {
     submit(
       {
         appEnabled,
-        defaultMessage,
         loggingEnabled,
       },
       { method: "post", encType: "application/json" }
@@ -161,7 +146,6 @@ export default function SettingsPage() {
     );
     setDeleteAllDataModal(false);
     setAppEnabled(true);
-    setDefaultMessage("Login to view price");
     setLoggingEnabled(false);
     setHasChanges(false);
   };
@@ -192,35 +176,6 @@ export default function SettingsPage() {
               checked={appEnabled}
               onChange={handleToggleAppEnabled}
             />
-          </div>
-        </SettingsSection>
-
-        {/* 2. Default Unauthorized Message */}
-        <SettingsSection
-          title="Default unauthorized message"
-          description="This message is shown when visitors don't have access to prices."
-        >
-          <div className={styles.inputGroup}>
-            <label htmlFor="default-message-input" className={styles.inputLabel}>
-              Message
-            </label>
-            <div className={styles.inputWrapper}>
-              <input
-                id="default-message-input"
-                type="text"
-                className={styles.textInput}
-                placeholder="Login to view price"
-                value={defaultMessage}
-                onChange={handleMessageChange}
-                maxLength={60}
-              />
-              <span className={styles.charCounter}>
-                {defaultMessage.length}/60
-              </span>
-            </div>
-            <p className={styles.inputHelperText}>
-              This can be overridden for individual locks.
-            </p>
           </div>
         </SettingsSection>
 

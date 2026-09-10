@@ -1,0 +1,117 @@
+{%- comment -%}
+  Price Gate Server-Side Purchase Protection Block
+  Evaluates lock rules on Shopify servers with 0ms flicker.
+{%- endcomment -%}
+
+{%- assign locks_config = shop.metafields['$app:price-gate'].locks_config.value -%}
+{%- assign is_product_locked = false -%}
+{%- assign lock_message = "Please log in with an authorized account to purchase this product." -%}
+
+{%- if locks_config and locks_config.enabled != false and locks_config.locks -%}
+  {%- assign product_id_str = product.id | append: '' -%}
+
+  {%- for lock in locks_config.locks -%}
+    {%- assign applies = false -%}
+    {%- if lock.scope == 'all' -%}
+      {%- assign applies = true -%}
+    {%- elsif lock.scope == 'selected' and lock.productIds -%}
+      {%- for pId in lock.productIds -%}
+        {%- assign clean_pid = pId | remove: 'gid://shopify/Product/' -%}
+        {%- if clean_pid == product_id_str -%}
+          {%- assign applies = true -%}
+          {%- break -%}
+        {%- endif -%}
+      {%- endfor -%}
+    {%- endif -%}
+
+    {%- if applies -%}
+      {%- if lock.accessType == 'logged_in' -%}
+        {%- unless customer -%}
+          {%- assign is_product_locked = true -%}
+          {%- if lock.customMessage != blank -%}
+            {%- assign lock_message = lock.customMessage -%}
+          {%- endif -%}
+          {%- break -%}
+        {%- endunless -%}
+      {%- elsif lock.accessType == 'customer_tag' -%}
+        {%- assign has_tag = false -%}
+        {%- if customer and lock.requiredTag != blank -%}
+          {%- for ctag in customer.tags -%}
+            {%- assign down_ctag = ctag | downcase | strip -%}
+            {%- assign down_req = lock.requiredTag | downcase | strip -%}
+            {%- if down_ctag == down_req -%}
+              {%- assign has_tag = true -%}
+              {%- break -%}
+            {%- endif -%}
+          {%- endfor -%}
+        {%- endif -%}
+        {%- unless has_tag -%}
+          {%- assign is_product_locked = true -%}
+          {%- if lock.customMessage != blank -%}
+            {%- assign lock_message = lock.customMessage -%}
+          {%- endif -%}
+          {%- break -%}
+        {%- endunless -%}
+      {%- endif -%}
+    {%- endif -%}
+  {%- endfor -%}
+{%- endif -%}
+
+{%- if is_product_locked -%}
+  <style>
+    /* Server-side instant pre-hiding of buy buttons to eliminate FOUC / flicker completely */
+    .product-form__buttons,
+    .product-form__submit,
+    button[name="add"],
+    input[name="add"],
+    [data-add-to-cart],
+    .shopify-payment-button,
+    [data-shopify="payment-button"],
+    shopify-payment-terms,
+    .shopify-payment-button__button,
+    .shopify-payment-button__more-options,
+    .quick-add__submit {
+      display: none !important;
+    }
+  </style>
+
+  <div class="pricegate-section-block" data-product-id="{{ product.id }}">
+    <div class="pricegate-locked-box" data-pricegate-rendered="true">
+      <div class="pricegate-message-row">
+        <svg class="pricegate-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+          <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+        </svg>
+        <p class="pricegate-message-text">{{ lock_message | escape }}</p>
+      </div>
+      {%- unless customer -%}
+        <a href="{{ routes.account_login_url | default: '/account/login' }}?return_to={{ request.path | url_encode }}" class="pricegate-login-btn">
+          Log in to purchase
+        </a>
+      {%- endunless -%}
+    </div>
+  </div>
+{%- else -%}
+  <div class="pricegate-section-block" data-product-id="{{ product.id }}"></div>
+{%- endif -%}
+
+<script>
+  window.PriceGateConfig = window.PriceGateConfig || {};
+  window.PriceGateConfig.customerId = {{ customer.id | json }};
+  window.PriceGateConfig.isLoggedIn = {% if customer %}true{% else %}false{% endif %};
+  window.PriceGateConfig.customerTags = {{ customer.tags | json | default: "[]" }};
+  window.PriceGateConfig.currentProductId = {{ product.id | json }};
+  window.PriceGateConfig.isServerLocked = {{ is_product_locked | json }};
+  window.PriceGateConfig.proxyUrl = "/apps/locks/get-locks";
+  window.PriceGateConfig.loginUrl = "{{ routes.account_login_url | default: '/account/login' }}";
+</script>
+
+{% schema %}
+{
+  "name": "Price Gate Message",
+  "target": "section",
+  "javascript": "purchase-gate.js",
+  "stylesheet": "purchase-gate.css",
+  "settings": []
+}
+{% endschema %}

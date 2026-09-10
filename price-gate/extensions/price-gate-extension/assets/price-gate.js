@@ -46,6 +46,7 @@
   
   // Fetch active locks from app proxy
   async function fetchLocks() {
+    console.log('fetchLocks() called, fetching from /apps/locks/get-locks');
     try {
       const shopDomain = getShopDomain();
       const response = await fetch(
@@ -58,11 +59,13 @@
           },
         }
       );
+      console.log('API response status:', response.status);
       if (!response.ok) {
         console.warn('Price Gate: Failed to fetch locks', response.status);
         return [];
       }
       const data = await response.json();
+      console.log('API returned data:', data);
       if (data.appEnabled === false) {
         return [];
       }
@@ -276,7 +279,11 @@
   }
 
   function getPriceElementsForLock(lock) {
+    console.log('getPriceElementsForLock called'); // ADD THIS
+    console.log('priceSelector value:', priceSelector); // ADD THIS
     const priceElements = Array.from(document.querySelectorAll(priceSelector));
+    console.log('Elements found by selector:', priceElements.length); // ADD THIS
+    console.log('Elements:', priceElements); // ADD THIS
 
     if (lock.scope === 'all') {
       return priceElements;
@@ -405,28 +412,58 @@
   }
   
   // Apply price locks
-  function applyPriceLock(lock, customerTags, isLoggedIn) {
-    const hasAccess = hasAccessToLock(lock, customerTags, isLoggedIn);
+  // function applyPriceLock(lock, customerTags, isLoggedIn) {
+  //   const hasAccess = hasAccessToLock(lock, customerTags, isLoggedIn);
+  //   console.log('applyPriceLock: hasAccess =', hasAccess);
     
-    if (!hasAccess) {
-      const isHidePrice = lock.unauthorizedExperience === 'Hide price';
-      const hasPurchaseBlock = applyPurchaseBlocking(lock);
+  //   if (!hasAccess) {
+  //     console.log('No access, hiding prices');
+  //     const isHidePrice = lock.unauthorizedExperience === 'Hide price';
+  //     const hasPurchaseBlock = applyPurchaseBlocking(lock);
 
-      // Only target the configured product scope
-      getPriceElementsForLock(lock).forEach(el => {
-        if (isHidePrice || hasPurchaseBlock) {
-          el.style.display = 'none';
-          el.classList.add('price-gate-hidden');
-        } else {
-          // Replace price text with message
-          el.textContent = lock.unauthorizedMessage || 'Login to view price';
-          el.classList.add('price-gate-locked');
-          el.style.opacity = '0.6';
-        }
-      });
+  //     // Only target the configured product scope
+  //     getPriceElementsForLock(lock).forEach(el => {
+  //       if (isHidePrice || hasPurchaseBlock) {
+  //         el.style.display = 'none';
+  //         el.classList.add('price-gate-hidden');
+  //       } else {
+  //         // Replace price text with message
+  //         el.textContent = lock.unauthorizedMessage || 'Login to view price';
+  //         el.classList.add('price-gate-locked');
+  //         el.style.opacity = '0.6';
+  //       }
+  //     });
 
-    }
+  //   }
+  // }
+
+  function applyPriceLock(lock, customerTags, isLoggedIn) {
+  const hasAccess = hasAccessToLock(lock, customerTags, isLoggedIn);
+  console.log('applyPriceLock: hasAccess =', hasAccess);
+  
+  if (!hasAccess) {
+    console.log('No access, hiding prices');
+    const isHidePrice = lock.unauthorizedExperience === 'Hide price';
+    const hasPurchaseBlock = applyPurchaseBlocking(lock);
+    
+    const priceElements = getPriceElementsForLock(lock); // ADD THIS
+    console.log('Found price elements:', priceElements.length); // ADD THIS
+    console.log('Price elements:', priceElements); // ADD THIS
+
+    priceElements.forEach((el, idx) => {
+      console.log(`Processing element ${idx}:`, el); // ADD THIS
+      
+      if (isHidePrice || hasPurchaseBlock) {
+        el.style.display = 'none';
+        el.classList.add('price-gate-hidden');
+      } else {
+        el.textContent = lock.unauthorizedMessage || 'Login to view price';
+        el.classList.add('price-gate-locked');
+        el.style.opacity = '0.6';
+      }
+    });
   }
+}
   
   // Apply product locks
   function applyProductLock(lock, customerTags, isLoggedIn) {
@@ -489,10 +526,12 @@
     
     if (!locks || locks.length === 0) {
       // No active locks - show everything normally
+      console.log('No locks returned, showing everything');
       return;
     }
     
     // Apply locks
+    console.log('Applying locksee...');
     applyLocks(locks);
   }
   

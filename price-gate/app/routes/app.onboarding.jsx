@@ -235,14 +235,14 @@ export default function OnboardingPage() {
               {/* Feature 1 */}
               <div className={styles.featureItem}>
                 <div className={styles.featureIconBox}>
-                  <EyeOffIcon />
+                  <ShieldCheckIcon />
                 </div>
                 <div className={styles.featureInfo}>
                   <div className={styles.featureTitle}>
-                    Hide prices from unauthorized visitors
+                    Block unauthorized checkout
                   </div>
                   <div className={styles.featureDescription}>
-                    Show prices only to customers you choose.
+                    Allow only authorized customers to complete purchases.
                   </div>
                 </div>
               </div>
@@ -254,10 +254,10 @@ export default function OnboardingPage() {
                 </div>
                 <div className={styles.featureInfo}>
                   <div className={styles.featureTitle}>
-                    Protect your products &amp; margins
+                    Transparent prices, secure checkout
                   </div>
                   <div className={styles.featureDescription}>
-                    Prevent price scraping and unauthorized access.
+                    Prices remain visible while server-side validation blocks orders.
                   </div>
                 </div>
               </div>
@@ -269,10 +269,10 @@ export default function OnboardingPage() {
                 </div>
                 <div className={styles.featureInfo}>
                   <div className={styles.featureTitle}>
-                    Flexible &amp; easy to control
+                    Flexible access control
                   </div>
                   <div className={styles.featureDescription}>
-                    Lock by customer tags, password, or selected customers.
+                    Control checkout permissions by login state or customer tags.
                   </div>
                 </div>
               </div>
@@ -310,7 +310,7 @@ export default function OnboardingPage() {
                 <UsersIcon />
               </span>
               <span className={styles.floatingText}>
-                Choose who can view prices
+                Authorize checkout access
               </span>
             </div>
 
@@ -371,7 +371,7 @@ export default function OnboardingPage() {
                 {/* Login to view price mock button */}
                 <div className={styles.mockLoginButton}>
                   <LockIcon />
-                  <span>Login to view price</span>
+                  <span>Authorized checkout only</span>
                 </div>
               </div>
             </div>
@@ -393,10 +393,10 @@ export default function OnboardingPage() {
               <div className={styles.stepContent}>
                 <div className={styles.stepHeader}>
                   <span className={styles.stepNumber}>1</span>
-                  <span className={styles.stepTitle}>Choose what to protect</span>
+                  <span className={styles.stepTitle}>Choose products to lock</span>
                 </div>
                 <p className={styles.stepDescription}>
-                  Select all products or choose specific products to lock.
+                  Select all products or choose specific products to restrict checkout.
                 </p>
               </div>
             </div>
@@ -414,10 +414,10 @@ export default function OnboardingPage() {
               <div className={styles.stepContent}>
                 <div className={styles.stepHeader}>
                   <span className={styles.stepNumber}>2</span>
-                  <span className={styles.stepTitle}>Choose who gets access</span>
+                  <span className={styles.stepTitle}>Choose who can purchase</span>
                 </div>
                 <p className={styles.stepDescription}>
-                  Allow access using customer tags, password, or specific customers.
+                  Allow purchase using logged-in accounts or customer tags.
                 </p>
               </div>
             </div>
@@ -438,7 +438,7 @@ export default function OnboardingPage() {
                   <span className={styles.stepTitle}>Review &amp; activate</span>
                 </div>
                 <p className={styles.stepDescription}>
-                  Review your settings and activate your lock. That&apos;s it!
+                  Review your rules and activate checkout enforcement.
                 </p>
               </div>
             </div>

@@ -4,14 +4,13 @@ import prisma from "../db.server";
 import Button from "../components/Button/Button";
 import InfoBanner from "../components/InfoBanner/InfoBanner";
 import MetricCard from "../components/MetricCard/MetricCard";
-import ProtectedProductsCard from "../components/ProtectedProductsCard/ProtectedProductsCard";
 import RecentLocksTable from "../components/RecentLocksTable/RecentLocksTable";
 import styles from "./app.dashboard2.module.css";
 
 import { requireCompletedOnboarding } from "../services/onboarding.server";
 
 export async function loader({ request }) {
-  const { session, admin } = await authenticate.admin(request);
+  const { session } = await authenticate.admin(request);
   await requireCompletedOnboarding(session.shop, request);
   
   // Fetch app settings for this shop
@@ -40,29 +39,12 @@ export async function loader({ request }) {
     },
     orderBy: { updatedAt: 'desc' },
   });
-  
-  // Get total products count from Shopify API
-  let totalProducts = 0;
-  try {
-    const countResponse = await admin.graphql(`
-      query GetProductCount {
-        products(first: 1) {
-          totalCount
-        }
-      }
-    `);
-    const countJson = await countResponse.json();
-    totalProducts = countJson.data?.products?.totalCount || 0;
-  } catch (error) {
-    console.error("Failed to fetch product count:", error);
-  }
 
-  // Map to mock structure format for the UI
+  // Map to structure format for the UI
   const formattedLocks = locks.map(l => ({
     id: l.id,
     name: l.name,
     description: l.description,
-    protectionType: l.protectionType,
     scope: l.scope,
     scopeData: l.scope === "selected" ? { selectedCount: l.lockedProducts?.length || 0 } : null,
     accessType: l.accessType,
@@ -75,22 +57,7 @@ export async function loader({ request }) {
   const rawActiveLocks = formattedLocks.filter(l => l.status === 'active');
   const activeLockCount = appEnabled ? rawActiveLocks.length : 0;
   const draftLockCount = formattedLocks.filter(l => l.status === 'draft').length;
-  
-  // Protected products logic
-  const hasAllProductsLock = appEnabled && formattedLocks.some(l => l.scope === 'all' && l.status === 'active');
-  const selectedProductIds = new Set(
-    appEnabled
-      ? locks
-          .filter(l => l.status === 'active' && l.scope === 'selected')
-          .flatMap(l => l.lockedProducts || [])
-          .map(lp => lp.productId)
-      : []
-  );
-  const protectedProductsInfo = {
-    isAll: hasAllProductsLock,
-    count: hasAllProductsLock ? null : selectedProductIds.size,
-    totalProducts,
-  };
+  const totalLockCount = formattedLocks.length;
   
   // Protected customers
   const activeLocks = appEnabled ? rawActiveLocks : [];
@@ -118,7 +85,7 @@ export async function loader({ request }) {
     locks: formattedLocks,
     activeLockCount,
     draftLockCount,
-    protectedProductsInfo,
+    totalLockCount,
     protectedCustomers,
     recentLocks
   };
@@ -140,6 +107,14 @@ const ClipboardIcon = () => (
   </svg>
 );
 
+const LayersIcon = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+    <polygon points="12 2 2 7 12 12 22 7 12 2" />
+    <polyline points="2 17 12 22 22 17" />
+    <polyline points="2 12 12 17 22 12" />
+  </svg>
+);
+
 const PeopleIcon = () => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
     <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
@@ -157,7 +132,7 @@ const EmptyStateIcon = () => (
 );
 
 export default function Dashboard2Page() {
-  const { locks, recentLocks, activeLockCount, draftLockCount, protectedProductsInfo, protectedCustomers, appEnabled } = useLoaderData();
+  const { locks, recentLocks, activeLockCount, draftLockCount, totalLockCount, protectedCustomers, appEnabled } = useLoaderData();
   const navigate = useNavigate();
 
   const handleCreateLock = () => {
@@ -180,7 +155,7 @@ export default function Dashboard2Page() {
           <div style={{ marginBottom: "20px" }}>
             <InfoBanner
               title="Price Gate is disabled in Settings"
-              message="All storefront locks are paused. Enable Price Gate in Settings to activate your locks on the store."
+              message="All storefront locks are paused. Enable Price Gate in Settings to activate your checkout validation rules."
               linkText="Go to Settings"
               linkHref="/app/settings"
               linkExternal={false}
@@ -193,7 +168,7 @@ export default function Dashboard2Page() {
           <div className={styles.heroLeft}>
             <h1 className={styles.heroTitle}>Welcome to Price Gate 👋</h1>
             <p className={styles.heroSubtext}>
-              Control who can see your store&apos;s prices, products and purchase from your store.
+              Prevent unauthorized customers from purchasing while keeping storefront prices transparent.
             </p>
           </div>
           <div className={styles.heroRight}>
@@ -210,7 +185,7 @@ export default function Dashboard2Page() {
             icon={<LockIconBadge />}
             title="Active locks"
             value={String(activeLockCount)}
-            subtext={!appEnabled ? "App disabled in Settings" : "Currently active"}
+            subtext={!appEnabled ? "App disabled in Settings" : "Enforcing validation"}
             badgeColor={!appEnabled ? "gray" : "blue"}
           />
 
@@ -223,11 +198,13 @@ export default function Dashboard2Page() {
             badgeColor="purple"
           />
 
-          {/* Card 3: Protected products (Clickable special card) */}
-          <ProtectedProductsCard
-            isAll={protectedProductsInfo.isAll}
-            count={protectedProductsInfo.count}
-            totalProducts={protectedProductsInfo.totalProducts}
+          {/* Card 3: Total locks */}
+          <MetricCard
+            icon={<LayersIcon />}
+            title="Total locks"
+            value={String(totalLockCount)}
+            subtext="Configured rules"
+            badgeColor="teal"
           />
 
           {/* Card 4: Protected customers */}

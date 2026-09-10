@@ -47,9 +47,6 @@ export default function RecentLockRow({ lock, isMenuOpen, onToggleMenu }) {
     accessText = `Customer tag: ${lock.accessData?.tag || ""}`;
   }
 
-  // Map protection type label
-  const protectTypeText = lock.protectionType === "price" ? "Price" : "Product";
-
   return (
     <tr className={styles.row}>
       <td className={styles.nameCell}>
@@ -57,7 +54,6 @@ export default function RecentLockRow({ lock, isMenuOpen, onToggleMenu }) {
           {lock.name}
         </Link>
       </td>
-      <td className={styles.cell}>{protectTypeText}</td>
       <td className={styles.cell}>{appliesToText}</td>
       <td className={styles.cell}>{accessText}</td>
       <td className={styles.cell}>

@@ -1,127 +1,109 @@
-import { data as json } from "@shopify/remix-oxygen";
-import prisma from "../db.server";
+import { authenticate } from "../shopify.server";
+import db from "../db.server";
 
 export async function loader({ request }) {
-  const url = new URL(request.url);
-  const shopParam = url.searchParams.get("shop");
-  
-  if (!shopParam) {
-    return json(
-      { error: "Missing shop parameter", locks: [], appEnabled: false },
-      {
-        status: 400,
-        headers: {
-          "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
-          "Pragma": "no-cache",
-          "Expires": "0",
-        },
-      }
-    );
+  let shopDomain = null;
+  try {
+    const { session } = await authenticate.public.appProxy(request);
+    shopDomain = session?.shop || null;
+  } catch {
+    // Never trust a caller-supplied shop domain. This endpoint is storefront
+    // convenience only; checkout enforcement is performed by the Function.
+    return new Response(JSON.stringify({ enabled: false, locks: [] }), {
+      status: 401,
+      headers: { "Content-Type": "application/json" },
+    });
   }
 
-  // Normalize shop domain (remove protocol, ports, trailing slashes)
-  const cleanShop = shopParam
+  if (!shopDomain) {
+    return new Response(JSON.stringify({ enabled: false, locks: [] }), {
+      headers: {
+        "Content-Type": "application/json",
+        "Access-Control-Allow-Origin": "*",
+      },
+    });
+  }
+
+  const cleanShop = shopDomain
     .replace(/^https?:\/\//i, "")
     .replace(/\/.*$/, "")
     .split(":")[0]
     .toLowerCase()
     .trim();
 
-  try {
-    // 1. Fetch app settings for this shop
-    const settings = await prisma.appSettings.findFirst({
-      where: {
-        OR: [
-          { shopId: cleanShop },
-          { shopId: { contains: cleanShop } },
-          { shop: { domain: cleanShop } },
-          { shop: { domain: { contains: cleanShop } } },
-          { shop: { id: cleanShop } },
-        ],
+  // Check if app is enabled for this shop
+  const settings = await db.appSettings.findFirst({
+    where: {
+      OR: [
+        { shopId: cleanShop },
+        { shopId: { contains: cleanShop } },
+        { shop: { domain: cleanShop } },
+        { shop: { domain: { contains: cleanShop } } },
+        { shop: { id: cleanShop } },
+      ],
+    },
+  });
+
+  const appEnabled = settings ? Boolean(settings.appEnabled) : true;
+  if (!appEnabled) {
+    return new Response(JSON.stringify({ enabled: false, locks: [] }), {
+      headers: {
+        "Content-Type": "application/json",
+        "Access-Control-Allow-Origin": "*",
       },
     });
-
-    const isAppEnabled = settings ? Boolean(settings.appEnabled) : true;
-
-    // 2. If app is disabled, return empty locks immediately (all prices/products show normally)
-    if (!isAppEnabled) {
-      return json(
-        {
-          locks: [],
-          appEnabled: false,
-        },
-        {
-          headers: {
-            "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
-            "Pragma": "no-cache",
-            "Expires": "0",
-          },
-        }
-      );
-    }
-
-    // 3. Fetch active locks for this shop
-    const locks = await prisma.lock.findMany({
-      where: {
-        OR: [
-          { shopId: cleanShop },
-          { shop: { domain: cleanShop } },
-          { shop: { domain: { contains: cleanShop } } },
-          { shop: { id: cleanShop } },
-        ],
-        status: "active",
-      },
-      include: {
-        lockedProducts: true,
-      },
-    });
-
-    // 4. Format locks - use default message as fallback
-    const formattedLocks = locks.map((lock) => ({
-      id: lock.id,
-      protectionType: lock.protectionType,
-      scope: lock.scope,
-      selectedProductIds:
-        lock.scope === "selected"
-          ? lock.lockedProducts.map((lp) => lp.productId)
-          : [],
-      accessType: lock.accessType,
-      accessData: lock.accessData,
-      unauthorizedExperience: lock.unauthorizedExperience,
-      // Priority: lock's custom message → default from settings → hardcoded fallback
-      unauthorizedMessage:
-        lock.unauthorizedMessage ||
-        settings?.defaultMessage ||
-        "Login to view price",
-      evaluationPriority: lock.evaluationPriority,
-    }));
-
-    // 5. Return active locks with no-cache headers for instant updates
-    return json(
-      {
-        locks: formattedLocks,
-        appEnabled: true,
-      },
-      {
-        headers: {
-          "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
-          "Pragma": "no-cache",
-          "Expires": "0",
-        },
-      }
-    );
-  } catch (error) {
-    console.error("Price Gate App Proxy error:", error);
-    return json(
-      { error: "Failed to fetch locks", locks: [], appEnabled: false },
-      {
-        status: 500,
-        headers: {
-          "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
-          "Pragma": "no-cache",
-          "Expires": "0",
-        },
-      }
-    );
   }
+
+  // Fetch all active locks
+  const activeLocks = await db.lock.findMany({
+    where: {
+      OR: [
+        { shopId: cleanShop },
+        { shop: { domain: cleanShop } },
+        { shop: { domain: { contains: cleanShop } } },
+        { shop: { id: cleanShop } },
+      ],
+      status: "active",
+    },
+    include: {
+      lockedProducts: true,
+    },
+  });
+
+  const formattedLocks = activeLocks.map((lock) => ({
+    id: lock.id,
+    name: lock.name,
+    scope: lock.scope,
+    accessType: lock.accessType,
+    requiredTag:
+      lock.accessType === "customer_tag" &&
+      lock.accessData &&
+      typeof lock.accessData === "object"
+        ? lock.accessData.tag
+        : null,
+    customMessage:
+      lock.customMessage ||
+      "Please log in with an authorized account to purchase this product.",
+    productIds:
+      lock.scope === "selected"
+        ? lock.lockedProducts.map((lp) => {
+            const pId = String(lp.productId).trim();
+            return pId.replace(/^gid:\/\/shopify\/Product\//i, "");
+          })
+        : [],
+  }));
+
+  return new Response(
+    JSON.stringify({
+      enabled: true,
+      shop: cleanShop,
+      locks: formattedLocks,
+    }),
+    {
+      headers: {
+        "Content-Type": "application/json",
+        "Access-Control-Allow-Origin": "*",
+      },
+    }
+  );
 }

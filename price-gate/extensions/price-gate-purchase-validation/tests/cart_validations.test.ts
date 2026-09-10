@@ -39,7 +39,7 @@ describe("Price Gate Cart & Checkout Validation Function", () => {
           },
         })),
       },
-      shop: {
+      validation: {
         metafield: options.config
           ? { value: typeof options.config === "string" ? options.config : JSON.stringify(options.config) }
           : null,
@@ -268,17 +268,77 @@ describe("Price Gate Cart & Checkout Validation Function", () => {
     expect(result.operations).toHaveLength(0);
   });
 
-  it("handles missing or malformed configuration gracefully without breaking checkout", () => {
+  it("fails closed when configuration is missing or malformed", () => {
     const missingConfigInput = createInput({
       isAuthenticated: false,
       config: null,
     });
-    expect(cartValidationsGenerateRun(missingConfigInput).operations).toHaveLength(0);
+    expect(cartValidationsGenerateRun(missingConfigInput).operations).toHaveLength(1);
 
     const malformedConfigInput = createInput({
       isAuthenticated: false,
       config: "invalid-json",
     });
-    expect(cartValidationsGenerateRun(malformedConfigInput).operations).toHaveLength(0);
+    expect(cartValidationsGenerateRun(malformedConfigInput).operations).toHaveLength(1);
+  });
+
+  it("does not use the storefront shop metafield as an enforcement fallback", () => {
+    const input = createInput({
+      isAuthenticated: true,
+      config: null,
+    });
+    input.shop = {
+      metafield: {
+        value: JSON.stringify({ enabled: false, locks: [] }),
+      },
+    };
+    expect(cartValidationsGenerateRun(input).operations).toHaveLength(1);
+  });
+
+  it("fails closed for an unknown or incomplete lock rule", () => {
+    const unknownAccessType = createInput({
+      isAuthenticated: true,
+      config: {
+        enabled: true,
+        locks: [{ id: "lock-unknown", scope: "all", accessType: "everyone" }],
+      },
+    });
+    expect(cartValidationsGenerateRun(unknownAccessType).operations).toHaveLength(1);
+
+    const selectedWithoutProducts = createInput({
+      isAuthenticated: true,
+      config: {
+        enabled: true,
+        locks: [{ id: "lock-empty", scope: "selected", accessType: "logged_in", productIds: [] }],
+      },
+    });
+    expect(cartValidationsGenerateRun(selectedWithoutProducts).operations).toHaveLength(1);
+  });
+
+  it("returns the merchant configured custom message in the validation error", () => {
+    const input = createInput({
+      isAuthenticated: false,
+      config: {
+        enabled: true,
+        locks: [
+          {
+            id: "lock-wholesale",
+            scope: "all",
+            accessType: "customer_tag",
+            requiredTag: "wholesale",
+            customMessage: "Wholesale members only. Please log in to complete your purchase.",
+          },
+        ],
+      },
+    });
+
+    const result = cartValidationsGenerateRun(input);
+    expect(result.operations).toHaveLength(1);
+    expect(result.operations[0].validationAdd.errors).toEqual([
+      {
+        message: "Wholesale members only. Please log in to complete your purchase.",
+        target: "$.cart",
+      },
+    ]);
   });
 });

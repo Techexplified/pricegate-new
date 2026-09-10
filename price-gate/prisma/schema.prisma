@@ -72,7 +72,6 @@ model AppSettings {
   validationId    String?   @unique
   
   appEnabled      Boolean   @default(true)
-  defaultMessage  String    @default("Login to view price")
   loggingEnabled  Boolean   @default(false)
   
   createdAt       DateTime  @default(now())
@@ -81,47 +80,34 @@ model AppSettings {
 
 // Lock - the main entity
 model Lock {
-  id                      String    @id @default(cuid())
-  shopId                  String
-  shop                    Shop      @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  id                String    @id @default(cuid())
+  shopId            String
+  shop              Shop      @relation(fields: [shopId], references: [id], onDelete: Cascade)
   
-  name                    String
-  description             String?
+  name              String
+  description       String?
   
-  // What to protect
-  protectionType          String    // "price" | "product"
+  // What products are locked
+  scope             String    // "all" | "selected"
   
-  // Scope - all or selected products
-  scope                   String    // "all" | "selected"
+  // Who can checkout
+  accessType        String    // "logged_in" | "customer_tag"
+  accessData        Json?     // { tag: "wholesale" } if accessType = "customer_tag"
   
-  // Access control
-  accessType              String    // "logged_in" | "customer_tag"
-  accessData              Json?     // { tag: "wholesale" } if accessType = "customer_tag"
+  // Checkout enforcement
+  evaluationPriority String   @default("Medium") // "Low" | "Medium" | "High"
+  customMessage      String?  @default("Please log in with an authorized account to purchase this product.")
   
-  // Unauthorized experience
-  unauthorizedExperience  String    // e.g., "Hide content completely"
-  unauthorizedMessage     String    // e.g., "Login to view price"
-  
-  // Call-to-action
-  callToActionType        String?   // "login_page" | custom
-  callToActionUrl         String?
-  
-  // Additional settings
-  allowPreviewForOwner    Boolean   @default(true)
-  evaluationPriority      String    @default("Medium") // "Low" | "Medium" | "High"
-  
-  // Status
-  status                  String    @default("draft") // "active" | "draft" | "inactive"
-  
-  // Metadata
-  createdBy               String?   // Shopify staff member name
+  // Status & metadata
+  status            String    @default("draft") // "active" | "draft" | "inactive"
+  createdBy         String?   // Shopify staff member name
   
   // Relations
-  lockedProducts          LockProduct[]
-  activity                LockActivity[]
+  lockedProducts    LockProduct[]
+  activity          LockActivity[]
   
-  createdAt               DateTime  @default(now())
-  updatedAt               DateTime  @updatedAt
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
   
   @@index([shopId])
   @@index([status])

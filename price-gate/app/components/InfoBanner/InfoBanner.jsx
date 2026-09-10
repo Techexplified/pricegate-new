@@ -25,7 +25,7 @@ export default function InfoBanner({
   linkHref,
   linkExternal = true,
 }) {
-  const defaultMessage = "This lock will apply to all products in your store and new products added in the future.";
+  const defaultMessage = "This lock will block unauthorized checkout for all products in your store and new products added in the future.";
   const hasContent = message || children;
 
   return (

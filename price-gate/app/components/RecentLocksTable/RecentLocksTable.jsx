@@ -15,7 +15,6 @@ export default function RecentLocksTable({ locks }) {
         <thead>
           <tr className={styles.headerRow}>
             <th className={styles.headerCell}>Lock name</th>
-            <th className={styles.headerCell}>Protects</th>
             <th className={styles.headerCell}>Applies to</th>
             <th className={styles.headerCell}>Access</th>
             <th className={styles.headerCell}>Status</th>
