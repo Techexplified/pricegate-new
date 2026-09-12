@@ -1,7 +1,7 @@
 # Learn more about configuring your app at https://shopify.dev/docs/apps/tools/cli/configuration
 
 client_id = "d142c6dc677aa7a8de65ea74b7708c47"
-application_url = "https://pricegate-ten.vercel.app"
+application_url = "https://pricegate-newer.vercel.app/"
 embedded = true
 name = "price gate"
 
@@ -50,7 +50,7 @@ prefix = "apps"
 subpath = "locks"
 
 [auth]
-redirect_urls = [ "https://pricegate-ten.vercel.app//api/auth" ]
+redirect_urls = [ "https://pricegate-newer.vercel.app/api/auth" ]
 
 [build]
 automatically_update_urls_on_dev = true
